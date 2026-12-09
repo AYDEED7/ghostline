@@ -7,5 +7,5 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return res.status(200).json(await coachStatus());
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-  return res.status(200).json(await analyzeExplanation({ explanation: body.explanation, theoryId: body.theoryId }));
+  return res.status(200).json(await analyzeExplanation({ explanation: body.explanation, theoryId: body.theoryId, hand: body.hand }));
 }

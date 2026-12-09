@@ -10,6 +10,9 @@ import { coach } from './coach.js';
 import { encodeResult, sanitizeClassCode } from './classdata.js';
 import { renderCard, cardBlob } from './card.js';
 import { escapeRows, escapeSummary, ghostScore, meanMatch } from './scoring.js';
+import { drawingEvidence, summarize, compact, expand, sayDo, LAW_IDS, LAW_TEXT } from './handmodel.js';
+import { chooseRound, scoreRound, nextLevel, ghostStrength, finished, calibration, targetLaws, MAX_ROUNDS } from './duel.js';
+import { handPanel, sayDoPanel, scoreboard, hint } from './views.js';
 
 const app = document.getElementById('app');
 const NEWTON = theoryById.newton.laws;
@@ -20,6 +23,7 @@ const NEWTON = theoryById.newton.laws;
 const params = new URLSearchParams(location.search);
 const CLASS = sanitizeClassCode(params.get('class'));
 const SAVE_KEY = 'ghostline.v1.saved';
+const DEMO = params.has('demo') ? (theoryById[params.get('demo')] ? params.get('demo') : 'impetus') : null;
 function loadSaved() {
   try {
     const r = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -70,6 +74,9 @@ function freshState() {
     lawChanges: 0,
     coach: null,
     post: null,
+    entries: [], // every locked-in drawing with its law-by-law evidence, in order
+    duel: null,
+    saveRecord: null,
     startedAt: new Date().toLocaleString(),
   };
 }
@@ -82,13 +89,18 @@ function mountStage(fig, scenario, opts) {
   stages.push(s);
   return s;
 }
+// True once demo mode has pre-drawn any drawing. A demo session is labelled on every
+// screen and never produces a saved result or a teacher code.
+const isDemo = () => Object.values(S.method).includes('demo');
+const DEMO_RIBBON = '<p class="demoribbon" role="note"><b>Demo session</b> · the first drawings were pre-drawn by the computer, not by a learner. Nothing here is a real result.</p>';
+
 function screen(step, html) {
   stages.forEach((s) => s.destroy());
   stages = [];
   alive++;
   S.step = step;
-  app.innerHTML = html;
-  const order = ['predict', 'diagnose', 'ghost', 'rebuild', 'transfer', 'report'];
+  app.innerHTML = (isDemo() ? DEMO_RIBBON : '') + html;
+  const order = ['predict', 'diagnose', 'ghost', 'rebuild', 'transfer', 'report', 'duel'];
   const i = order.indexOf(step);
   document.querySelectorAll('#steps li').forEach((li, j) => {
     li.classList.toggle('now', j === i);
@@ -97,6 +109,10 @@ function screen(step, html) {
   });
   app.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
+  // A short rise-and-fade so each step reads as a change of place, not a page flash.
+  if (app.firstElementChild && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    app.firstElementChild.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+  }
   return alive;
 }
 const $ = (sel, root = app) => root.querySelector(sel);
@@ -131,14 +147,27 @@ function intro() {
     ? `<div class="panel welcome">
         <p class="kicker">Welcome back${saved.classCode ? ` · class ${esc(saved.classCode)}` : ''}</p>
         <p>${d === 0 ? 'Earlier today' : d === 1 ? 'Yesterday' : `${d} days ago`}, your drawings followed <b>${esc(theoryById[saved.before].name)}</b>${saved.after !== saved.before ? ` and by the end they followed <b>${esc(theoryById[saved.after].name)}</b>` : ''}. Did the change last?</p>
-        <p class="note">${d < 5 ? 'The check means most after about a week, but you can take it now.' : 'Three new situations, same physics, about 2 minutes.'}</p>
-        <div class="row"><button class="btn primary" id="retest">Take the retention check</button><button class="btn link" id="forget">Forget my saved result</button></div>
+        ${saved.duel ? `<p class="note">Last duel: ${saved.duel.wins} of ${saved.duel.rounds} rounds won${saved.duel.mastered ? ', and the ghost could no longer predict you' : ''}.</p>` : ''}
+        <div class="row">
+          <button class="btn ${d < 5 ? 'primary' : ''}" id="wduel">Duel your ghost · new situations</button>
+          <button class="btn ${d >= 5 ? 'primary' : ''}" id="retest">Take the retention check</button>
+          <button class="btn link" id="forget">Forget my saved result</button>
+        </div>
+        <p class="note">${d < 5 ? 'The retention check means most after about a week; the duel is fresh every day.' : 'It has been long enough for the retention check to mean something: three new situations, about 2 minutes.'}</p>
+      </div>`
+    : '';
+  const demoPanel = DEMO
+    ? `<div class="panel demo">
+        <p class="kicker">Demo mode</p>
+        <p>Skip the first drawings: the computer pre-draws them in the style of <select id="demostyle" aria-label="Theory for the pre-drawn drawings">${THEORIES.map((t) => `<option value="${t.id}" ${t.id === DEMO ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>. Everything after that is the live engine, and pre-drawn drawings are marked “demo” in the session data.</p>
+        <div class="row"><button class="btn primary" id="demo-diag">Skip to the diagnosis and sealed ghost</button><button class="btn" id="demo-duel">Skip to the Ghost Duel</button><button class="btn link" id="demo-reset">Reset this browser</button></div>
       </div>`
     : '';
   const token = screen(
     'intro',
     `<section class="hero">
       <div class="side">
+        ${demoPanel}
         ${back}
         <p class="kicker">Intuitive physics, made visible</p>
         <h1>We’ll predict your mistake before you make it.</h1>
@@ -155,11 +184,17 @@ function intro() {
       <div><b>1 · Draw</b><p>Predict three paths: a puck leaving a curved tube, a ball rolling off a table, a crate dropped from a plane. No answers are shown.</p></div>
       <div><b>2 · Diagnose</b><p>Each of five historical theories of motion is a real simulation. Bayesian inference finds which one your drawings follow, and says when it can’t tell.</p></div>
       <div><b>3 · Get predicted</b><p>Before you draw a new situation, the ghost seals its prediction of your line. Then you see it, and reality.</p></div>
-      <div><b>4 · Rebuild, then transfer</b><p>Flip the laws of your engine until it matches reality, explain why, and face three new situations. Can the ghost of your old theory still predict you?</p></div>
+      <div><b>4 · Rebuild</b><p>Flip the laws of your engine until it matches reality, and explain why. Ghostline compares what you say with what your hand draws.</p></div>
+      <div><b>5 · Duel your ghost</b><p>Fresh situations, generated for you and aimed at the law your hand still gets wrong, until the ghost of your old theory can no longer predict you.</p></div>
     </section>`,
   );
   $('#go').addEventListener('click', () => predict(0));
   if (saved) {
+    $('#wduel').addEventListener('click', () => {
+      Object.assign(S, freshState());
+      S.entries = expand(saved.hand);
+      duelStart({ ghostId: saved.before, back: intro });
+    });
     $('#retest').addEventListener('click', () => {
       Object.assign(S, freshState());
       retest(0);
@@ -167,6 +202,24 @@ function intro() {
     $('#forget').addEventListener('click', () => {
       forgetSaved();
       intro();
+    });
+  }
+  if (DEMO) {
+    const style = () => $('#demostyle').value;
+    $('#demo-diag').addEventListener('click', () => {
+      demoPrefill(style());
+      diagnose();
+    });
+    $('#demo-duel').addEventListener('click', () => {
+      demoPrefill(style());
+      S.pre = infer(probeItems());
+      duelStart({ ghostId: S.pre.ranked[0].id, back: intro });
+    });
+    $('#demo-reset').addEventListener('click', () => {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('ghostline.'))
+        .forEach((k) => localStorage.removeItem(k));
+      location.search = `?demo=${style()}`;
     });
   }
   demoLoop(mountStage($('#demo'), scenarioById.tube, { prePlay: false }), token);
@@ -190,7 +243,13 @@ async function demoLoop(st, token) {
 }
 
 // ---------- drawing screen (shared by probes, ghost round, transfer) ----------
-function drawingScreen({ step, scene, kicker, extraSide = '', lockLabel = 'Lock in my drawing', onLock }) {
+/** Record a locked-in drawing with its law-by-law evidence (feeds the hand model). */
+function record(s, confidence = null) {
+  S.entries.push({ sceneId: s.id, title: s.title, phase: s.phase, confidence, evidence: drawingEvidence(s, S.drawings[s.id]) });
+}
+const statusMap = (hand) => Object.fromEntries(LAW_IDS.map((l) => [l, hand[l].status]));
+
+function drawingScreen({ step, scene, kicker, extraSide = '', lockLabel = 'Lock in my drawing', onLock, confidence = false }) {
   const s = scenarioById[scene];
   screen(
     step,
@@ -207,11 +266,23 @@ function drawingScreen({ step, scene, kicker, extraSide = '', lockLabel = 'Lock 
         <p class="prompt">${esc(s.prompt)}</p>
         <p class="note">Draw with a mouse, finger or stylus, starting at the ball. Keep going until it stops, lands, or leaves the picture. Draw what you really expect, not what a textbook says.</p>
         ${extraSide}
-        <div class="row"><button class="btn primary" id="lock" disabled>${esc(lockLabel)}</button></div>
+        <div class="row lockrow">${
+          confidence
+            ? `<button class="btn primary" id="lock" data-c="sure" disabled>Lock in · I’m sure</button><button class="btn" id="lock2" data-c="unsure" disabled>Lock in · not sure</button>`
+            : `<button class="btn primary" id="lock" disabled>${esc(lockLabel)}</button>`
+        }</div>
       </div>
     </section>`,
   );
-  const lock = $('#lock');
+  const locks = [$('#lock'), $('#lock2')].filter(Boolean);
+  const lock = {
+    get disabled() {
+      return locks[0].disabled;
+    },
+    set disabled(v) {
+      locks.forEach((b) => (b.disabled = v));
+    },
+  };
   let method = 'drawn';
   const st = mountStage($('#fig'), s, {
     interactive: true,
@@ -259,21 +330,25 @@ function drawingScreen({ step, scene, kicker, extraSide = '', lockLabel = 'Lock 
     );
   });
 
-  lock.addEventListener('click', () => {
+  const onClick = (e) => {
     if (method === 'drawn' && st.strokeLengthPx() < 30) {
       lock.disabled = true;
       $('#hint').textContent = 'Draw a path first';
       return;
     }
+    const conf = confidence ? e.currentTarget.dataset.c : null;
     S.drawings[scene] = anchorStroke(st.stroke, s);
     S.method[scene] = method;
+    record(s, conf);
+    locks.forEach((b) => (b.hidden = true));
     st.interactive = false;
     st.clearPaths();
     $('#clear').closest('.row').hidden = true;
     $('#choices').hidden = true;
     $('#hint').textContent = '';
-    onLock(st);
-  });
+    onLock(st, conf);
+  };
+  locks.forEach((b) => b.addEventListener('click', onClick));
   return st;
 }
 
@@ -573,9 +648,12 @@ function explainPanel(host, rebuilt) {
       fb.innerHTML = '<p class="no">Write a sentence or two first.</p>';
       return;
     }
-    e.currentTarget.disabled = true;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.classList.add('loading');
     fb.innerHTML = '<p class="note">Reading your explanation…</p>';
-    const res = await coach(text, S.pre.ranked[0].id);
+    const res = await coach(text, S.pre.ranked[0].id, statusMap(summarize(S.entries)));
+    btn.classList.remove('loading');
     S.coach = { ...res, length: text.length };
     const names = { inertia: 'Motion continues', noForceNeeded: 'No push needed', straightLine: 'Straight-line release', gravityOnly: 'Gravity only acts downward' };
     fb.innerHTML = `<div class="side fade-in">
@@ -583,8 +661,9 @@ function explainPanel(host, rebuilt) {
           .map(([k, v]) => `<span class="chip ${v ? 'yes' : ''}">${v ? '✓' : '○'} ${esc(names[k])}</span>`)
           .join('')}${res.misconceptions.map((m) => `<span class="chip miss">${esc(theoryById[m.id]?.name || 'Other idea')}</span>`).join('')}</div>
         ${res.misconceptions.filter((m) => m.evidence).map((m) => `<p class="quote">“${esc(m.evidence)}”</p>`).join('')}
+        ${res.clarity === 'ambiguous' ? '<p class="note"><b>Not sure what you mean yet.</b> Your words could be read more than one way, so they are not counted as evidence either way.</p>' : ''}
         <p>${esc(res.feedback)}</p>
-        <p><b>Try this:</b> ${esc(res.question)}</p>
+        <p><b>Try this${res.focus && LAW_TEXT[res.focus] ? ` (${esc(LAW_TEXT[res.focus].short)})` : ''}:</b> ${esc(res.question)}</p>
         <p class="note">Feedback by ${res.source === 'claude' ? 'Claude, reading only your sentence' : 'the offline rubric (no AI service connected)'}. It does not change your diagnosis.</p>
         <div class="row"><button class="btn" id="retry">Revise my explanation</button><button class="btn primary" id="on">Face three new situations</button></div>
       </div>`;
@@ -664,11 +743,13 @@ function report() {
     drawn: Object.values(S.method).filter((m) => m === 'drawn').length,
     total: Object.keys(S.method).length,
   });
+  const hand = summarize(S.entries);
+  S.saveRecord = isDemo() ? null : { v: 1, savedAt: Date.now(), before: oldId, after: afterId, newtonBefore: nBefore, newtonAfter: nAfter, escaped, informative: E.m, realMatch, classCode: CLASS, hand: compact(S.entries) };
   const keep = {
     code,
-    saveRecord: { v: 1, savedAt: Date.now(), before: oldId, after: afterId, newtonBefore: nBefore, newtonAfter: nAfter, escaped, informative: E.m, realMatch, classCode: CLASS },
+    saveRecord: S.saveRecord,
     card: {
-      kicker: `Before: ${theoryById[oldId].name} → after: ${theoryById[afterId].name}`,
+      kicker: `${isDemo() ? 'DEMO, NOT A REAL RESULT · ' : ''}Before: ${theoryById[oldId].name} → after: ${theoryById[afterId].name}`,
       title,
       figures: wasNewton
         ? [
@@ -692,6 +773,7 @@ function report() {
         <div class="side">
           <p class="kicker">Your report · before: ${esc(theoryById[oldId].name)} → after: ${esc(theoryById[S.post.ranked[0].id].name)}</p>
           <h1>${esc(title)}</h1>
+          <div class="row cta"><button class="btn primary" id="duel">${wasNewton ? 'Take on the Ghost Duel' : 'Duel your ghost'}</button><span class="note">Fresh situations aimed at what your hand still gets wrong · about 3 minutes</span></div>
           <p class="lede">The ghost kept running your <b>old</b> theory and predicted each new drawing. When your hand stops matching it, your intuition has changed, measured by what you drew rather than what you could recite.${!wasNewton && E.m < 3 ? ` In ${3 - E.m} of these situations your old theory and reality draw the same path, so they can’t show a difference (marked “ghost = reality here”).` : ''}</p>
         </div>
         <div class="figures">
@@ -709,6 +791,8 @@ function report() {
         .join('')}</div>
       ${legend(['pen', 'ghost', 'real'])}
 
+      ${handPanel(hand, { sub: 'Each dot is one of your drawings that could test this law, oldest first. The bar marks the lesson. Hover a dot for the situation.' })}
+
       <div class="split">
         <div class="side">
           <h3>How your theory shifted</h3>
@@ -723,7 +807,7 @@ function report() {
           <h3>Your explanation</h3>
           ${
             S.coach
-              ? `<p>Verdict: <b>${esc({ solid: 'solid', partial: 'partly there', 'not-yet': 'not yet' }[S.coach.verdict])}</b>. ${esc(S.coach.feedback)}</p><p class="note">Analysed by ${S.coach.source === 'claude' ? 'Claude' : 'the offline rubric'}; your text was not stored.</p>`
+              ? `<p>Verdict: <b>${esc({ solid: 'solid', partial: 'partly there', 'not-yet': 'not yet' }[S.coach.verdict])}</b>. ${esc(S.coach.feedback)}</p>${sayDoPanel(sayDo(S.coach, hand), { source: S.coach.source })}<p class="note">Analysed by ${S.coach.source === 'claude' ? 'Claude' : 'the offline rubric'}; your text was not stored.</p>`
               : '<p class="note">Skipped. Explaining in your own words is one of the strongest ways to make a change stick; try it next time.</p>'
           }
           <h3>What this does and does not show</h3>
@@ -756,6 +840,7 @@ function report() {
     Object.assign(S, freshState());
     intro();
   });
+  $('#duel').addEventListener('click', () => duelStart({ ghostId: oldId, back: report }));
   wireKeepGoing(keep);
 }
 
@@ -767,6 +852,7 @@ const RETEST = byPhase('retest').map((s) => s.id);
 function retest(i) {
   const saved = loadSaved();
   if (!saved) return intro();
+  if (i === 0) S.entries = expand(saved.hand);
   const d = daysSince(saved);
   drawingScreen({
     step: 'retest',
@@ -890,7 +976,7 @@ function retestReport() {
 
       ${keepGoingHTML(keep)}
 
-      <div class="row"><button class="btn primary" id="again">Run the full session again</button><button class="btn link" id="forget">Forget my saved result</button></div>
+      <div class="row"><button class="btn primary" id="duel">Duel your ghost</button><button class="btn" id="again">Run the full session again</button><button class="btn link" id="forget">Forget my saved result</button></div>
     </section>`,
   );
   app.querySelectorAll('[data-scene]').forEach((fig) => {
@@ -904,11 +990,257 @@ function retestReport() {
     Object.assign(S, freshState());
     predict(0);
   });
+  $('#duel').addEventListener('click', () => {
+    updateSaved({ hand: compact(S.entries) });
+    duelStart({ ghostId: oldId, back: intro });
+  });
   $('#forget').addEventListener('click', (e) => {
     forgetSaved();
     e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { className: 'note', textContent: 'Your saved result was removed from this browser.' }));
   });
   wireKeepGoing(keep);
+}
+
+// ---------- 9. the Ghost Duel (adaptive practice against the old ghost) ----------
+// Fresh, generated situations aimed at the law the hand model says needs the most work.
+// The ghost seals a prediction every round; winning means your line is closer to reality.
+function updateSaved(patch) {
+  if (isDemo()) return false;
+  const saved = loadSaved();
+  return saved ? writeSaved({ ...saved, ...patch }) : false;
+}
+const todaySeed = () => {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+};
+let duelCount = 0;
+
+function duelStart({ ghostId, back }) {
+  duelCount++;
+  S.duel = { ghostId, back, history: [], rounds: [], level: 1, seedBase: todaySeed() * 10 + duelCount, missed: {}, startEntries: S.entries.length };
+  const hand = summarize(S.entries);
+  const g = theoryById[ghostId];
+  const targets = targetLaws(ghostId);
+  screen(
+    'duel',
+    `<section class="stage duelintro">
+      <div class="side">
+        <p class="kicker">Ghost Duel</p>
+        <h1>${ghostId === 'newton' ? 'Prove your Newtonian hand holds everywhere.' : `Your ghost runs ${esc(g.name)}. Make it miss.`}</h1>
+        <p class="lede">Every round is a situation you have never seen, generated for you. Before you draw, the ghost seals its prediction of your line. ${ghostId === 'newton' ? 'You win a round when your drawing follows reality.' : 'You win a round when your drawing is closer to reality than to the ghost.'}</p>
+        <ul class="ticks">
+          <li>It aims at ${targets.map((l) => `<b>${esc(LAW_TEXT[l].short)}</b>`).join(' and ')}, starting with whatever your hand gets wrong most.</li>
+          <li>Two wins in a row make the next situations subtler. A miss brings back clearer ones and a hint.</li>
+          <li>Lock in each drawing as <b>I’m sure</b> or <b>not sure</b>. Being sure and wrong is the most useful thing to find.</li>
+        </ul>
+        <div class="row"><button class="btn primary" id="go">Start round 1</button><button class="btn link" id="back">Not now</button></div>
+      </div>
+      <div class="side">${handPanel(hand, { heading: 'Where your hand starts', sub: 'From every drawing you have made so far.' })}</div>
+    </section>`,
+  );
+  $('#go').addEventListener('click', duelRound);
+  $('#back').addEventListener('click', () => back());
+}
+
+function duelScore() {
+  const D = S.duel;
+  const you = D.history.filter((h) => h.win).length;
+  return { you, ghost: D.history.length - you, strength: ghostStrength(D.history), level: D.level, round: D.history.length, of: MAX_ROUNDS };
+}
+
+function duelRound() {
+  const D = S.duel;
+  const r = chooseRound({ ghostId: D.ghostId, hand: summarize(S.entries), history: D.history, level: D.level, seedBase: D.seedBase });
+  const s = r.scenario;
+  D.current = r;
+  const seal = sealOf(s.id, D.ghostId);
+  const st = drawingScreen({
+    step: 'duel',
+    scene: s.id,
+    kicker: `Ghost Duel · round ${D.history.length + 1} · aimed at: ${LAW_TEXT[r.law].short}`,
+    extraSide: `${scoreboard(duelScore())}
+      <div class="seal"><div><p><b>Ghost prediction sealed · ${seal}</b></p><p class="note">${D.ghostId === 'newton' ? 'The ghost bets you will draw what really happens.' : `The ghost of ${esc(theoryById[D.ghostId].name)} has already drawn this situation.`}</p></div></div>`,
+    confidence: true,
+    onLock: (stage, conf) => duelReveal(stage, r, seal, conf),
+  });
+}
+
+async function duelReveal(st, r, seal, confidence) {
+  const token = alive;
+  const D = S.duel;
+  const s = r.scenario;
+  const before = duelScore();
+  const sc = scoreRound(s, S.drawings[s.id], D.ghostId);
+  const entry = S.entries[S.entries.length - 1];
+  const missed = LAW_IDS.filter((l) => entry.evidence.laws[l].verdict === 'old');
+  missed.forEach((l) => (D.missed[l] = (D.missed[l] || 0) + 1));
+  D.history.push({ law: r.law, family: r.family, title: s.title, win: sc.win, level: D.level, confidence });
+  D.rounds.push({ sceneId: s.id, win: sc.win, law: r.law, confidence, match: matchPercent(sc.dReal) });
+  D.level = nextLevel(D.level, D.history);
+  const hand = summarize(S.entries);
+  const done = finished(D.ghostId, hand, D.history);
+  const verified = sealOf(s.id, D.ghostId) === seal;
+
+  const side = app.querySelector('.side');
+  side.innerHTML = `<p class="kicker counter">Ghost Duel · round ${D.history.length}</p><h2>${esc(s.title)}</h2><p class="note">Opening the sealed prediction…</p>`;
+  const box = $('#fig').getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) $('#fig').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (D.ghostId !== 'newton') await st.animate(st.addPath(modelPath(s, theoryById[D.ghostId].laws), 'ghost', 'Ghost'), 800);
+  if (token !== alive) return;
+  await st.animate(st.addPath(modelPath(s, NEWTON), 'real', 'Reality'), 1100);
+  if (token !== alive) return;
+
+  const newton = D.ghostId === 'newton';
+  const heading = sc.win ? (newton ? 'Newton, again.' : 'You beat the ghost.') : newton ? 'Reality went another way.' : 'The ghost called it.';
+  const calib =
+    confidence === 'sure'
+      ? sc.win
+        ? 'Sure, and right.'
+        : 'You were sure, and the ghost still predicted you. That is the old idea at its strongest, so it is worth slowing down here.'
+      : sc.win
+        ? 'You weren’t sure, and you were right. A few more like this and it starts to feel obvious.'
+        : 'You weren’t sure. Compare your line with the orange strobe dots.';
+  const tested = LAW_IDS.filter((l) => entry.evidence.laws[l].testable);
+  const chips = tested
+    .map((l) => {
+      const v = entry.evidence.laws[l].verdict;
+      return `<span class="chip ${v === 'newton' ? 'yes' : v === 'old' ? 'miss' : ''}">${v === 'newton' ? '✓' : v === 'old' ? '✗' : '?'} ${esc(LAW_TEXT[l].short)}</span>`;
+    })
+    .join('');
+  side.innerHTML = `
+    <p class="kicker counter">Ghost Duel · round ${D.history.length} · seal ${seal} ${verified ? 'verified' : 'MISMATCH'}</p>
+    <h2 class="${sc.win ? 'win' : 'loss'}" tabindex="-1" id="verdict">${heading}</h2>
+    ${scoreboard(before)}
+    <div class="big">${matchPercent(sc.dReal)}%<small>like reality</small></div>
+    <p>${esc(calib)}</p>
+    <div><p class="note">What this drawing showed, law by law:</p><div class="chips">${chips}</div></div>
+    ${missed.length ? `<div class="panel hintbox"><p><b>Hint · ${esc(LAW_TEXT[missed[0]].short)}</b></p><p>${esc(hint(missed[0], D.missed[missed[0]]))}</p></div>` : ''}
+    <div class="row">${done ? `<button class="btn primary" id="next">See the result</button>` : `<button class="btn primary" id="next">Next round</button><button class="btn link" id="stop">Finish the duel</button>`}</div>`;
+  $('#verdict').focus({ preventScroll: true });
+  const legendEl = app.querySelector('.canvascol .legend');
+  if (legendEl) legendEl.outerHTML = legend(newton ? ['pen', 'real'] : ['pen', 'ghost', 'real']);
+  // Let the scoreboard's ghost fade (or return) to its new strength.
+  const sb = side.querySelector('.scoreboard');
+  const after = duelScore();
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      sb.style.setProperty('--strength', (0.12 + 0.88 * after.strength).toFixed(2));
+      sb.querySelector('.you b').textContent = after.you;
+      sb.querySelector('.ghost b').textContent = after.ghost;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = scoreboard({ ...after, after: true });
+      sb.querySelector('.sb-meta').innerHTML = tmp.querySelector('.sb-meta').innerHTML;
+    }),
+  );
+  $('#next').addEventListener('click', () => (done ? duelSummary(done) : duelRound()));
+  $('#stop')?.addEventListener('click', () => duelSummary('stopped'));
+}
+
+function duelSummary(reason) {
+  const D = S.duel;
+  const hand = summarize(S.entries);
+  const startHand = summarize(S.entries.slice(0, D.startEntries));
+  const n = D.history.length;
+  const wins = D.history.filter((h) => h.win).length;
+  const cal = calibration(D.history);
+  const strength = ghostStrength(D.history);
+  const newton = D.ghostId === 'newton';
+  const title =
+    reason === 'mastered'
+      ? newton
+        ? 'Your Newtonian hand held in every situation.'
+        : 'The ghost can no longer predict you.'
+      : wins * 2 >= n
+        ? `You beat the ghost in ${wins} of ${n} round${n === 1 ? '' : 's'}.`
+        : `The ghost predicted you in ${n - wins} of ${n} round${n === 1 ? '' : 's'}.`;
+  const improved = LAW_IDS.filter((l) => ['solid', 'emerging'].includes(hand[l].status) && !['solid', 'emerging'].includes(startHand[l].status));
+  const record = { hand: compact(S.entries), duel: { rounds: n, wins, mastered: reason === 'mastered', at: Date.now() } };
+  const hadSaved = !isDemo() && !!loadSaved();
+  if (hadSaved) updateSaved(record);
+  const topLevel = Math.max(...D.history.map((h) => h.level));
+
+  screen(
+    'duel',
+    `<section class="report">
+      <div class="split">
+        <div class="side">
+          <p class="kicker">Ghost Duel · ${n} round${n === 1 ? '' : 's'} against ${esc(theoryById[D.ghostId].name)}</p>
+          <h1>${esc(title)}</h1>
+          <p class="lede">${
+            improved.length
+              ? `New in your hand this duel: <b>${improved.map((l) => esc(LAW_TEXT[l].short)).join('</b> and <b>')}</b>.`
+              : reason === 'mastered'
+                ? 'Every law the ghost relies on now follows Newton in your recent drawings.'
+                : 'Every round was a situation you had not seen before, so this is what your hand does, not what you remember.'
+          } ${n < 3 ? 'With only a few rounds, treat this as a first signal.' : ''}</p>
+        </div>
+        <div class="figures">
+          <div class="figure"><div class="n">${wins}–${n - wins}</div><p>You vs the ghost</p></div>
+          <div class="figure"><div class="n">${Math.round(strength * 100)}%</div><p>Ghost strength now: its hit rate over your last ${Math.min(4, n)} round${Math.min(4, n) === 1 ? '' : 's'}</p></div>
+          <div class="figure"><div class="n">${topLevel}</div><p>Highest level reached (1 clear, 3 fine)</p></div>
+          <div class="figure"><div class="n">${cal.sureWrong}</div><p>Drawings you were sure about that the ghost still predicted</p></div>
+        </div>
+      </div>
+
+      ${handPanel(hand, { heading: 'What your hand knows now', sub: 'Every drawing so far, oldest first. Duel drawings are on the right; a ringed dot was locked in as “sure”.' })}
+
+      <div class="split">
+        <section class="side">
+          <h3>Confidence vs. evidence</h3>
+          <div class="calib" role="table" aria-label="Confidence against result">
+            <div role="row"><span role="columnheader"></span><span role="columnheader">Beat the ghost</span><span role="columnheader">Ghost called it</span></div>
+            <div role="row"><span role="rowheader">I’m sure</span><b role="cell" class="good">${cal.sureRight}</b><b role="cell" class="${cal.sureWrong ? 'bad' : ''}">${cal.sureWrong}</b></div>
+            <div role="row"><span role="rowheader">Not sure</span><b role="cell">${cal.unsureRight}</b><b role="cell">${cal.unsureWrong}</b></div>
+          </div>
+          <p class="note">${
+            cal.sureWrong
+              ? 'Ideas you are sure about but get wrong are the ones that survive lessons. The duel brought those laws back more often.'
+              : cal.unsureRight
+                ? 'You were right more often than you felt. Confidence usually catches up with practice.'
+                : 'Your confidence matched your results.'
+          }</p>
+        </section>
+        <section class="side">${S.coach ? sayDoPanel(sayDo(S.coach, hand), { source: S.coach.source }) : `<h3>Say vs. do</h3><p class="note">Write an explanation during a full session and Ghostline will compare what you say with what your hand draws.</p>`}</section>
+      </div>
+
+      <div class="thumbs duelthumbs">${D.rounds
+        .map(
+          (r, i) => `<div class="thumb"><div class="fig" data-scene="${r.sceneId}" data-i="${i}"></div><div class="cap"><span>${i + 1}. ${esc(scenarioById[r.sceneId].title)}${r.confidence === 'sure' ? ' · sure' : ''}</span><b class="${r.win ? 'ok' : 'no'}">${r.win ? (newton ? 'like reality' : 'ghost escaped') : 'ghost called it'}</b></div></div>`,
+        )
+        .join('')}</div>
+      ${legend(newton ? ['pen', 'real'] : ['pen', 'ghost', 'real'])}
+
+      <div class="panel side">
+        <h3>Come back tomorrow</h3>
+        <p class="note">${
+          hadSaved
+            ? 'Your progress is saved in this browser. Tomorrow’s duel uses new situations and starts where your hand is weakest.'
+            : S.saveRecord
+              ? 'Save your progress in this browser to duel again tomorrow with new situations, aimed at where your hand is weakest. Nothing leaves this device.'
+              : isDemo()
+                ? 'Progress is not saved in a demo session.'
+                : 'Progress is not saved: this duel started without a saved session.'
+        }</p>
+        ${!hadSaved && S.saveRecord ? '<div class="row"><button class="btn" id="save">Save my progress on this device</button><span class="note" id="savedmsg" aria-live="polite"></span></div>' : ''}
+      </div>
+
+      <div class="row"><button class="btn primary" id="again">Duel again · new situations</button><button class="btn" id="back">${D.back === intro ? 'Home' : 'Back to my report'}</button></div>
+    </section>`,
+  );
+  app.querySelectorAll('.duelthumbs [data-scene]').forEach((fig) => {
+    const s = scenarioById[fig.dataset.scene];
+    const stage = mountStage(fig, s, { prePlay: false });
+    stage.stroke = S.drawings[s.id];
+    if (!newton) stage.addPath(modelPath(s, theoryById[D.ghostId].laws), 'ghost');
+    stage.addPath(modelPath(s, NEWTON), 'real');
+  });
+  $('#save')?.addEventListener('click', (e) => {
+    const ok = writeSaved({ ...S.saveRecord, ...record });
+    e.currentTarget.disabled = ok;
+    $('#savedmsg').textContent = ok ? 'Saved in this browser only. “Forget my saved result” on the home page removes it.' : 'This browser does not allow saving (private browsing?).';
+  });
+  $('#again').addEventListener('click', () => duelStart({ ghostId: D.ghostId, back: D.back }));
+  $('#back').addEventListener('click', () => D.back());
 }
 
 // ---------- after a report: save for the retention check, result card, teacher code ----------
@@ -933,8 +1265,10 @@ function keepGoingHTML({ code, saveRecord, classCode = CLASS }) {
       <div class="panel side">
         <h3>${classCode ? `For your teacher · class ${esc(classCode)}` : 'For a teacher'}</h3>
         <p class="note">${classCode ? 'Copy this code and paste it where your teacher asked.' : 'If a teacher asks for your result, send them this code.'} It holds your diagnosis and scores: no name, and none of the text you typed.</p>
-        <input class="code" id="code" readonly value="${esc(code)}" aria-label="Your result code">
-        <div class="row"><button class="btn" id="copycode">Copy code</button><span class="note" id="copiedcode" aria-live="polite"></span></div>
+        ${isDemo()
+          ? '<p class="note"><b>No code in a demo session.</b> Pre-drawn drawings must never reach a teacher’s dashboard. The dashboard has its own clearly labelled simulated class.</p>'
+          : `<input class="code" id="code" readonly value="${esc(code)}" aria-label="Your result code">
+        <div class="row"><button class="btn" id="copycode">Copy code</button><span class="note" id="copiedcode" aria-live="polite"></span></div>`}
       </div>
     </div>`;
 }
@@ -987,7 +1321,7 @@ function wireKeepGoing({ code, saveRecord, card }) {
     }
   });
 
-  $('#copycode').addEventListener('click', async () => {
+  $('#copycode')?.addEventListener('click', async () => {
     const input = $('#code');
     try {
       await navigator.clipboard.writeText(code);
@@ -1003,17 +1337,18 @@ function round(post) {
   return Object.fromEntries(Object.entries(post).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
 }
 
-// Dev/demo hook: ?demo=impetus pre-fills the three diagnostic drawings with a
-// slightly wobbly impetus thinker, for rehearsing the demo. Never used otherwise.
-const demo = new URLSearchParams(location.search).get('demo');
-if (demo && theoryById[demo]) {
+// Demo mode (?demo or ?demo=<theory>): pre-draws the three diagnostic drawings in the
+// style of one theory, with a little wobble, so a presenter can reach the sealed ghost
+// or the duel in seconds. Never active otherwise.
+function demoPrefill(style) {
+  Object.assign(S, freshState());
   for (const id of PROBES) {
-    S.drawings[id] = toXY(modelPath(scenarioById[id], theoryById[demo].laws)).filter((_, i) => i % 6 === 0).map(([x, y], i) => [x + Math.sin(i / 3) * 0.004 * sceneScale(scenarioById[id]), y]);
+    const sc = scenarioById[id];
+    S.drawings[id] = toXY(modelPath(sc, theoryById[style].laws)).filter((_, i) => i % 6 === 0).map(([x, y], i) => [x + Math.sin(i / 3) * 0.004 * sceneScale(sc), y]);
     S.method[id] = 'demo';
+    record(sc);
   }
-  diagnose();
-} else {
-  intro();
 }
+intro();
 
 export { S, CONFIDENT, simulate, lawsEqual };

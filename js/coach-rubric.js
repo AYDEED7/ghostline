@@ -5,6 +5,48 @@
 // deliberately conservative: it would rather say "I can't tell" than over-credit.
 
 export const MISCONCEPTION_IDS = ['impetus', 'aristotle', 'curve', 'centrifugal', 'other'];
+export const FOCUS_IDS = ['inertia', 'curve', 'fling', 'none'];
+const HAND_STATUSES = ['untested', 'old', 'shaky', 'emerging', 'solid'];
+
+/** Keep only a well-formed hand model summary: {inertia|curve|fling: status}. */
+export function cleanHand(hand) {
+  if (!hand || typeof hand !== 'object') return null;
+  const out = {};
+  for (const law of ['inertia', 'curve', 'fling']) if (HAND_STATUSES.includes(hand[law])) out[law] = hand[law];
+  return Object.keys(out).length ? out : null;
+}
+
+// Which law an explanation's words address (right or wrong), for choosing the focus.
+const SAYS = {
+  inertia: (c, m) => c.inertia || c.noForceNeeded || m.has('impetus') || m.has('aristotle'),
+  curve: (c, m) => c.straightLine || m.has('curve'),
+  fling: (c, m) => c.straightLine || m.has('centrifugal'),
+};
+const RIGHT = { inertia: (c) => c.inertia || c.noForceNeeded, curve: (c) => c.straightLine, fling: (c) => c.straightLine };
+
+/**
+ * The law the next question should target: one the drawings still get wrong and the
+ * words don't get right, preferring the misconception that is drawn most firmly.
+ */
+export function chooseFocus(concepts, misconceptions, hand) {
+  const m = new Set(misconceptions.map((x) => x.id));
+  const h = cleanHand(hand) || {};
+  const order = ['old', 'shaky', 'untested'];
+  for (const st of order) {
+    const law = ['inertia', 'curve', 'fling'].find((l) => h[l] === st && !RIGHT[l](concepts));
+    if (law && (st !== 'untested' || !SAYS[law](concepts, m))) return st === 'untested' ? 'none' : law;
+  }
+  if (m.has('impetus') || m.has('aristotle')) return 'inertia';
+  if (m.has('curve')) return 'curve';
+  if (m.has('centrifugal')) return 'fling';
+  return 'none';
+}
+
+const FOCUS_Q = {
+  inertia: 'A hockey puck slides across ice with nobody touching it. What would have to happen for it to slow down, and is anything doing that?',
+  curve: 'Imagine the tube is cut away the instant the ball leaves it. What is still pushing the ball sideways to make it curve?',
+  fling: 'Just before the string snaps, which way is the ball moving? What could turn it to fly straight outward instead?',
+};
 
 const NEG = /\b(not|n't|never|no longer|doesn't|does not|isn't|won't|without)\b[^.!?]{0,25}$/i;
 
@@ -73,7 +115,7 @@ function firstMatch(text, patterns, { negatable }) {
   return null;
 }
 
-export function analyzeExplanationLocally(raw) {
+export function analyzeExplanationLocally(raw, hand) {
   const text = String(raw || '').slice(0, 800);
   const concepts = {};
   for (const [k, pats] of Object.entries(CONCEPT_PATTERNS)) concepts[k] = Boolean(firstMatch(text, pats, { negatable: false }));
@@ -87,7 +129,14 @@ export function analyzeExplanationLocally(raw) {
   if (core && misconceptions.length === 0) verdict = concepts.straightLine || concepts.gravityOnly ? 'solid' : 'partial';
   else if (core) verdict = 'partial';
 
-  return finalize({ concepts, misconceptions, verdict, ...feedbackFor(verdict, concepts, misconceptions) }, 'rubric', text);
+  // The rubric can only see keywords. If it finds no idea at all, it says it can't tell
+  // rather than calling the explanation wrong.
+  const clarity = !Object.values(concepts).some(Boolean) && misconceptions.length === 0 ? 'ambiguous' : 'clear';
+  const focus = chooseFocus(concepts, misconceptions, hand);
+  const fb = feedbackFor(verdict, concepts, misconceptions);
+  if (focus !== 'none' && verdict !== 'solid') fb.question = FOCUS_Q[focus];
+  if (clarity === 'ambiguous') fb.feedback = 'I can’t tell yet what you think happens to the motion after release. Say what happens to its speed and its direction.';
+  return finalize({ concepts, misconceptions, verdict, clarity, focus, ...fb }, 'rubric', text);
 }
 
 function feedbackFor(verdict, concepts, misconceptions) {
@@ -149,6 +198,8 @@ export function finalize(a, source, learnerText) {
     concepts,
     misconceptions,
     verdict,
+    clarity: a?.clarity === 'ambiguous' ? 'ambiguous' : 'clear',
+    focus: FOCUS_IDS.includes(a?.focus) ? a.focus : 'none',
     feedback: String(a?.feedback || '').slice(0, 400),
     question: String(a?.question || '').slice(0, 300),
     source,

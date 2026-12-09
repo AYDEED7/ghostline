@@ -141,10 +141,10 @@ Both links were checked by completing a full journey on the live site.
 *Screen: three new twin situations, drawn quickly. Report: "You escaped your old ghost in 2 of 3 new situations."*
 > "Then three new situations. The ghost keeps predicting with my *old* theory. Learning means it stops being right."
 
-**[2:05–2:30] Innovation.** *Screen: the report's before/after bars and the "Check that it lasts" panel, then the teacher dashboard filled with the clearly labelled simulated class, then a glimpse of VALIDATION_RESULTS.md.*
+**[2:05–2:30] Innovation.** *Screen: the report's "What your hand knows" panel (one law fixed, one still old), one Ghost Duel round where the scoreboard's ghost fades, then the "Check that it lasts" panel, then the teacher dashboard filled with the clearly labelled simulated class, then a glimpse of VALIDATION_RESULTS.md.*
 > "Most learning tools measure whether you can repeat the right answer. Ghostline measures whether your old theory still predicts your behaviour, today and again a week later. A teacher sees the whole class's theories from anonymous codes, with no accounts. It refuses to diagnose when your drawings disagree, and we validated the engine on thousands of simulated learners before asking a single student for their time. A classroom pilot is next."
 
 **[2:30–2:40] Close.** *Screen: the logo over the intro loop.*
 > "Ghostline. We'll predict your mistake, then help you make sure we can't."
 
-*Recording tips: use `?demo=impetus` only as a backup if live drawing goes wrong. Record the live drawing on a tablet with a stylus if possible. Keep the browser at 1280 px wide.*
+*Recording tips: use `?demo=impetus` only as a backup if live drawing goes wrong (its screens are labelled as a demo session). `?demo` also has a "Skip to the Ghost Duel" button for showing the duel. Record the live drawing on a tablet with a stylus if possible. Keep the browser at 1280 px wide.*

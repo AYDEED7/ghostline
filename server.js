@@ -55,7 +55,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/coach' && req.method === 'POST') {
       if (!allowed(req.socket.remoteAddress || 'x')) return send(res, 429, { error: 'Too many requests. Try again in a minute.' });
       const body = await readJson(req);
-      return send(res, 200, await analyzeExplanation({ explanation: body.explanation, theoryId: body.theoryId }));
+      return send(res, 200, await analyzeExplanation({ explanation: body.explanation, theoryId: body.theoryId, hand: body.hand }));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' });
 
