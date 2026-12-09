@@ -9,7 +9,7 @@ const STATIC_HOST = /\.github\.io$/.test(location.hostname);
 export async function coach(explanation, theoryId, hand) {
   if (STATIC_HOST) return analyzeExplanationLocally(explanation, hand);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
+  const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     const r = await fetch('api/coach', {
       method: 'POST',

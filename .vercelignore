@@ -1,0 +1,11 @@
+# Ship only what the site and the coach function need (like server.js's whitelist).
+/*
+!/index.html
+!/teacher.html
+!/favicon.svg
+!/css
+!/js
+!/api
+!/lib
+!/package.json
+!/vercel.json
