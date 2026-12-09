@@ -5,6 +5,8 @@
    TYPE    IBM Plex Sans for everything, IBM Plex Mono for measured numbers
    LAYOUT  laptop: scene canvas left (~60%), instructions and controls right; phone: title, canvas, controls */
 
+[hidden] { display: none !important; }
+
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #121519);
