@@ -157,6 +157,49 @@ details { font-size: 14px; }
 details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 pre { overflow-x: auto; font-family: var(--mono); font-size: 13px; background: var(--surface); padding: 12px; border-radius: 6px; max-height: 260px; }
 
+/* after-report panels, welcome back, class label */
+.keep { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; align-items: start; }
+.keep .panel { gap: 10px; }
+input.code { width: 100%; font-family: var(--mono); font-size: 13px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.welcome { border-color: var(--ghost); gap: 10px; display: flex; flex-direction: column; }
+.classchip { font-family: var(--mono); font-size: 12px; padding: 4px 10px; border: 1px dashed var(--ghost); border-radius: 999px; color: var(--ghost); }
+
+/* teacher dashboard */
+.toplink { margin-left: auto; }
+.howto { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; color: var(--muted); }
+.howto b { color: var(--ink); }
+.field { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+.field.inline { display: flex; align-items: center; gap: 8px; }
+.field input, .field select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 16px; }
+.spread { justify-content: space-between; }
+.banner { border: 1px dashed var(--warn); color: var(--warn); border-radius: 6px; padding: 10px 14px; font-size: 14px; }
+.figures.four { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+#dash { display: grid; gap: clamp(20px, 3vw, 36px); }
+.pairs { display: grid; gap: 10px; }
+.pair { display: grid; grid-template-columns: minmax(0, 10em) minmax(0, 1fr) 2em; gap: 4px 10px; align-items: center; font-size: 14px; }
+.pair .name { grid-row: span 2; }
+.pair .v { font-family: var(--mono); text-align: right; font-size: 13px; }
+.pbar { display: block; height: 10px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+.pbar span { display: block; height: 100%; border-radius: 3px; }
+.pbar .before { background: var(--muted); }
+.pbar .after { background: var(--ink); }
+.pbar .after.newton { background: var(--real); }
+.sw2 { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.sw2.before { background: var(--muted); }
+.sw2.after { background: var(--ink); }
+.tablewrap { overflow-x: auto; }
+.matrix { border-collapse: collapse; font-size: 13px; width: 100%; }
+.matrix caption { text-align: left; margin-bottom: 8px; caption-side: top; }
+.matrix th, .matrix td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; }
+.matrix th[scope=row] { text-align: left; font-weight: 500; white-space: nowrap; }
+.matrix thead th { font-weight: 500; color: var(--muted); }
+.matrix td { font-family: var(--mono); font-weight: 600; }
+.matrix td.good { background: color-mix(in srgb, var(--real) calc(var(--a) * 45%), transparent); }
+.matrix td.same { background: color-mix(in srgb, var(--ghost) calc(var(--a) * 35%), transparent); }
+.matrix td.hit { background: color-mix(in srgb, var(--muted) calc(var(--a) * 30%), transparent); }
+.bar.wide { grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 5.5em; }
+.tries { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; }
+
 .fade-in { animation: fadein 0.5s ease both; }
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } .bar .fill { transition: none; } }

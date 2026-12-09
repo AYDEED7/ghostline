@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghostline for teachers</title>
+<meta name="description" content="Turn your students' anonymous Ghostline result codes into a class picture: which intuitive theory of motion they hold, whether the ghost predicted them, and whether the change lasted a week later.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="Ghostline home">
+    <svg viewBox="0 0 40 24" width="40" height="24" aria-hidden="true"><path d="M3 20 C 12 20, 18 4, 37 4" fill="none" stroke="var(--pen)" stroke-width="3" stroke-linecap="round"/><path d="M3 20 C 14 19, 22 9, 37 9" fill="none" stroke="var(--ghost)" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round"/></svg>
+    <span>Ghostline</span>
+  </a>
+  <span class="kicker">For teachers</span>
+  <a class="btn link toplink" href="./">Open the student app</a>
+</header>
+
+<main id="t" class="report" tabindex="-1">
+  <div class="split">
+    <div class="side">
+      <p class="kicker">Class dashboard</p>
+      <h1>See which theory of motion your class really runs on.</h1>
+      <p class="lede">Each student draws, and Ghostline diagnoses them privately in their own browser. They send you a short anonymous result code, and this page turns the codes into a picture of the class. There are no accounts and no names, and nothing is uploaded.</p>
+    </div>
+    <ol class="howto">
+      <li><b>Create a class link</b> below and share it with students.</li>
+      <li><b>Students run Ghostline</b> (about 6 minutes). At the end they copy their result code into your usual class form, spreadsheet or chat.</li>
+      <li><b>Paste all the codes here.</b> The dashboard updates at once.</li>
+      <li><b>A week later</b>, students open Ghostline again on the same device for a 2-minute retention check and send a second code.</li>
+    </ol>
+  </div>
+
+  <section class="panel side" aria-labelledby="h-link">
+    <h2 id="h-link">1 · Create a class link</h2>
+    <div class="row">
+      <label class="field">Class label (optional, never a student's name)
+        <input id="label" maxlength="10" placeholder="e.g. 9B" autocomplete="off"></label>
+      <button class="btn primary" id="make">Create link</button>
+    </div>
+    <div id="linkbox" class="side" hidden>
+      <input class="code" id="linkval" readonly aria-label="Student link">
+      <div class="row"><button class="btn" id="copylink">Copy link</button><span class="note" id="linkmsg" aria-live="polite"></span></div>
+      <p class="note">The class code is only a label that lets you tell classes apart. Students' codes will carry it.</p>
+    </div>
+  </section>
+
+  <section class="panel side" aria-labelledby="h-paste">
+    <h2 id="h-paste">2 · Paste result codes</h2>
+    <textarea id="paste" placeholder="Paste codes here in any layout: one per line, a column copied from a spreadsheet, or a chat export. Anything that isn't a code is ignored."></textarea>
+    <div class="row">
+      <button class="btn primary" id="add">Add codes</button>
+      <button class="btn" id="sim">Try it with a simulated class</button>
+      <button class="btn link" id="clear" hidden>Remove all codes</button>
+    </div>
+    <p class="note" id="addmsg" aria-live="polite"></p>
+    <p class="note">Codes are kept only in this browser so the dashboard is still here next time. Removing them deletes them.</p>
+  </section>
+
+  <section id="dash" aria-live="polite"></section>
+</main>
+
+<footer class="foot">
+  <p>Ghostline's diagnosis is a model of a student's drawings, not a grade. Please don't use it for marks. Result codes contain no names and none of the text students typed.</p>
+</footer>
+
+<script type="module" src="js/teacher.js"></script>
+</body>
+</html>

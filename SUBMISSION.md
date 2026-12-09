@@ -39,11 +39,14 @@ Then the ghost round. Before the fourth screen even appears, Ghostline computes 
 
 In the engine room you flip the laws (inertia: keep / fade / stop; curve memory; outward fling) and watch four scenes re-simulate until they match reality. You explain the idea in a sentence or two and get feedback. Finally, three "twin" situations with new objects and the same physics check whether your hand has changed.
 
+Learning that vanishes by next week isn't much use, so the report offers three optional next steps. **Save for a retention check:** a week later, on the same device, you draw three more unseen situations with no feedback, and Ghostline tells you whether the change held. **Download a result card** to keep or share. **Copy a result code** for your teacher: a short anonymous string with your diagnoses and scores, no name and none of your text. On the **teacher dashboard**, a teacher creates a class link, pastes the class's codes, and sees which theory the class started on, where each student went, which situations still trip them up, what their explanations contained, how much lasted a week later, and classroom ideas aimed at the most common misconception. Everything stays in the browser. There is no account and no database.
+
 ### What makes it original
 
 - **Misconceptions are executable.** Each wrong theory is a running simulation, so it can make predictions, not just appear as a label in a rubric.
 - **Prediction as proof.** The sealed ghost turns the diagnosis into a falsifiable claim the learner checks themselves. It is also the "wait, how did it know?" moment that makes the problem personal.
 - **Learning measured as the ghost's failure.** The outcome is whether the old theory can still predict new behaviour, not quiz points, time on task or messages sent.
+- **Retention measured the same way.** A week later the same ghost is tested on new situations. Did the change last, or did the old theory come back?
 - **Honest abstention.** The engine refuses to diagnose inconsistent drawings. Most tutoring tools never say "I'm not sure".
 
 "Predict, then watch the simulation" is a well-known teaching move, and other hackathon projects use it well. Sketch Lab animates a student's hand-drawn setup after they predict. CounterWorlds and WrongWorlds let students explore a world running on their stated misconception. PreSense compares a prediction with a simulated outcome. In all of these, **the learner predicts the world**. In Ghostline, **the system predicts the learner**. The learner's theory is inferred from their own free-hand drawings, not from what they say they believe. The prediction is sealed before they draw, so anyone can check it. Learning is measured by whether that prediction stops coming true on new situations.
@@ -61,6 +64,7 @@ JavaScript (ES modules), HTML5 Canvas, CSS (light and dark themes via `light-dar
 - **Making theories distinguishable.** A diagnosis is only possible if every pair of theories draws a different path in at least one probe. Newton, curve memory and the outward fling draw *identical* paths off a table or out of a plane, so only the top-down tube can tell them apart. Fading impetus and "motion needs a mover" are close everywhere. Choosing three probes (top view, side view, moving carrier) that separate every pair, and measuring that separation in code, shaped the whole design. The closest pair is also where the engine's rare errors happen.
 - **Overconfidence.** Our first engine confidently diagnosed 81% of *simulated learners whose every drawing followed a different random theory*. That is a dangerous failure in a teaching tool. We added consistency and fit checks, and it now commits on 42% of those learners and abstains on the rest.
 - **The Moon test.** Our orbit consequence initially let the impetus Moon swing past Earth instead of hitting it. Fixing the collision radius and writing a test for it taught us to test the story as well as the code.
+- **Counting escapes honestly.** Our first transfer score counted a curve-memory learner as having "escaped" in a side-view scene where curve memory and Newton draw exactly the same path. We now count escapes only where the old theory and reality disagree, and the report shows the other scenes as "ghost = reality here".
 - **Keeping AI in its lane.** It is tempting to let a language model "diagnose" students. We kept every diagnostic number deterministic and traceable, and gave Claude only the job it is good at: reading a sentence of student language.
 
 ### How it was evaluated
@@ -68,8 +72,8 @@ JavaScript (ES modules), HTML5 Canvas, CSS (light and dark themes via `light-dar
 We have **not yet tested Ghostline with students**, and we say so in the app. What we have done:
 
 - **Synthetic-learner validation** (`npm run validate`, seeded and reproducible): simulated learners draw one theory's path with hand wobble, rotation and length errors. At typical noise the engine identifies the right theory for 100% of 1,000 simulated learners, and 99.5% at sloppy noise. It is 100% accurate whenever it says it is confident. The sealed ghost predicts the next drawing 99.6% of the time (89.9% when sloppy). With theory parameters up to 2× different from the engine's, accuracy is 95.5%.
-- **11 automated tests** and a full manual walk-through on desktop (light and dark) and phone width.
-- **A built-in evaluation module:** pre/post posteriors on conceptually equivalent scenes, ghost escape per transfer scene, and an anonymous session record a teacher can collect.
+- **22 automated tests** and a full manual walk-through on desktop (light and dark) and phone width, including the retention check and the teacher dashboard.
+- **A built-in evaluation module:** pre/post posteriors on conceptually equivalent scenes, ghost escape per transfer scene, an opt-in one-week retention check on three further unseen scenes, and anonymous result codes that a teacher dashboard aggregates per class (with CSV export).
 - **A planned classroom pilot**, randomised against a "show the correct animation" control, with a paper pre/post test in the style of concept inventories and a one-week delayed retest (see `docs/EVALUATION.md`).
 
 ### What we learned
@@ -81,14 +85,15 @@ Diagnosing a misconception and *proving* you diagnosed it are different things. 
 - Only one domain so far (motion after release).
 - No real-student data. The noise model for drawing is our assumption.
 - Five theories don't cover every student. Mixed ideas get an abstention, not a diagnosis.
-- One short session. Lasting change needs the delayed retest we have designed but not run.
+- One short session. The one-week retention check is built but has not been run with students. It is a single check on one device.
+- The dashboard's "simulated class" uses learning rates we made up, to show what the dashboard does. It is labelled as such and is not evidence.
 
 ### What's next
 
 1. Run the pilot with two or three classes, with consent, and publish whatever we find.
 2. Calibrate the drawing-noise model on real strokes (phone vs mouse).
 3. Apply the same method to other domains where intuitive theories are executable: electric circuits ("current gets used up"), and how beginner programmers think code runs.
-4. A teacher view that collects session records from a class code, without accounts or names.
+4. Test the teacher dashboard with teachers, and let them add their own scenes (a new theory is one entry with three law values; a new scene is one object).
 
 ## Built with
 
@@ -136,8 +141,8 @@ Both links were checked by completing a full journey on the live site.
 *Screen: three new twin situations, drawn quickly. Report: "You escaped your old ghost in 2 of 3 new situations."*
 > "Then three new situations. The ghost keeps predicting with my *old* theory. Learning means it stops being right."
 
-**[2:05–2:30] Innovation.** *Screen: the report's before/after bars, then a glimpse of VALIDATION_RESULTS.md.*
-> "Most learning tools measure whether you can repeat the right answer. Ghostline measures whether your old theory still predicts your behaviour. It refuses to diagnose when your drawings disagree, and we validated the engine on thousands of simulated learners before asking a single student for their time. A classroom pilot is next."
+**[2:05–2:30] Innovation.** *Screen: the report's before/after bars and the "Check that it lasts" panel, then the teacher dashboard filled with the clearly labelled simulated class, then a glimpse of VALIDATION_RESULTS.md.*
+> "Most learning tools measure whether you can repeat the right answer. Ghostline measures whether your old theory still predicts your behaviour, today and again a week later. A teacher sees the whole class's theories from anonymous codes, with no accounts. It refuses to diagnose when your drawings disagree, and we validated the engine on thousands of simulated learners before asking a single student for their time. A classroom pilot is next."
 
 **[2:30–2:40] Close.** *Screen: the logo over the intro loop.*
 > "Ghostline. We'll predict your mistake, then help you make sure we can't."

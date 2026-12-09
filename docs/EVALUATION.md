@@ -21,6 +21,12 @@ The pre and post probes are **conceptually equivalent but not identical**. The s
 
 The report screen shows before → after posteriors for every theory, the ghost match before and after, match with reality on the new situations, and a downloadable **anonymous session record**: diagnoses, posteriors, ghost hit, number of law changes, explanation verdict and concept tags (never the text itself), transfer matches and input method (drawn or chosen). It contains no name, account, IP address or free text. A teacher or researcher can collect these by copy-paste; nothing is sent anywhere automatically.
 
+**Result codes and the teacher dashboard.** The same record is packed into a short result code (`GL1-…`, with a checksum) that a learner copies into their class's usual form. `teacher.html` aggregates pasted codes per class: diagnosis before and after, a transition matrix, ghost hit rate, escapes per transfer scene, explanation concepts and verdicts, and retention results, with CSV export.
+
+**One-week retention check.** If the learner opts in, the start and end of their session are saved in their browser. When they return, they draw three more unseen situations (an ice-rink barrier, a loading dock, a rescue helicopter) that pose the same physics as the probes, with no feedback until the end. Every pair of theories is separable on these scenes (tested), so the retention check gives its own diagnosis and its own ghost-escape count. A `?days=N` setting exists only for demonstrations and is labelled "demo setting" in the report.
+
+**Which scenes count as an escape.** A scene counts only if the learner's old theory and reality draw clearly different paths there (separation above 0.02). For curve memory and the outward fling, only the top-view scene qualifies; for fading impetus and "motion needs a mover", all three do. This avoids crediting an "escape" that was never in question.
+
 ## 2. Is the instrument valid? Synthetic-learner validation
 
 Before asking students for their time, we checked that the engine can tell the theories apart from imperfect human-like drawings. `scripts/validate.js` generates seeded simulated learners: each draws the path of one theory, with hand wobble, rotation error, wrong path length and start offset at three noise levels. The engine then diagnoses them. Full output, including confusion matrices, is in [VALIDATION_RESULTS.md](VALIDATION_RESULTS.md).
@@ -51,10 +57,10 @@ What this does **not** show: real hands differ from our noise model. Real studen
 1. *Pre-test and post-test (paper, both groups):* 6 multiple-choice items on the same concepts (curvilinear motion after release, projectile motion from a moving carrier, motion without a sustaining force), written **in the style of** published concept inventories (the Force Concept Inventory, Hestenes et al. 1992). Copyrighted items will not be reproduced, and items will be parallel between pre and post.
 2. *In-app:* pre/post posteriors, ghost hit and escape count (Ghostline group only).
 3. *Explanation:* one written "why" question on paper, scored blind by two raters against the 4-concept rubric, with inter-rater agreement reported.
-4. *Delayed retest at one week:* the three transfer scenes plus three new isomorphic scenes, with no feedback.
+4. *Delayed retest at one week:* the built-in retention check (three new isomorphic scenes, no feedback), plus the paper test again.
 5. *Confidence and difficulty:* two 5-point items after each session. Reported, but never treated as evidence of learning.
 
-**Analysis.** For each group: normalised gain on the paper test (Hake 1998's ⟨g⟩, so results can be compared with published interactive-engagement and traditional-lecture gains), with confidence intervals. Proportion of non-Newtonian students who escape their ghost in ≥ 2 of 3 transfer scenes, both immediately and after one week. Agreement between engine diagnosis and paper answers (is the drawing diagnosis valid?). All results will be reported, including null and negative ones.
+**Analysis.** For each group: normalised gain on the paper test (Hake 1998's ⟨g⟩, so results can be compared with published interactive-engagement and traditional-lecture gains), with confidence intervals. Proportion of non-Newtonian students who escape their ghost in most of the scenes where escaping is possible, both immediately and after one week. Agreement between engine diagnosis and paper answers (is the drawing diagnosis valid?). All results will be reported, including null and negative ones.
 
 **Threats we already know.**
 - Drawing on a phone versus with a mouse may change noise. We will log input method (already in the session record).

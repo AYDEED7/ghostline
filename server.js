@@ -11,7 +11,7 @@ import { analyzeExplanation, coachStatus } from './lib/coach.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PORT = Number(process.env.PORT) || 5173;
-const PUBLIC = new Set(['index.html', 'css', 'js', 'assets', 'favicon.svg']);
+const PUBLIC = new Set(['index.html', 'teacher.html', 'css', 'js', 'assets', 'favicon.svg']);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

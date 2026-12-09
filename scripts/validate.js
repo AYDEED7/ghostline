@@ -9,7 +9,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { infer, modelPath, curveDistance, sceneScale, CONFIDENT, MIN_CONSISTENCY, MAX_FIT } from '../js/inference.js';
 import { byPhase, scenarioById } from '../js/scenarios.js';
-import { rng, NOISE, drawLike, THEORY_IDS, lawsOf } from './synthetic.js';
+import { rng, NOISE, drawLike, THEORY_IDS, lawsOf } from '../js/synthetic.js';
 
 const PER_THEORY = 200;
 const probes = byPhase('probe');

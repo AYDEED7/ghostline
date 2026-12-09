@@ -25,7 +25,7 @@ function resolveColors(raw) {
   return out;
 }
 let colorCache = null;
-function colors() {
+export function colors() {
   if (!colorCache) colorCache = resolveColors(palette(document.documentElement));
   return colorCache;
 }
@@ -304,6 +304,17 @@ export class Stage {
       }
     }
 
+    if (s.kind === 'track') {
+      // a curved barrier: the object slides along its inside, then runs off the end
+      const [cx, cy] = this.px(...s.release.center);
+      const r = s.release.r * k;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 0.035 * k, -s.arcFrom, -s.arcTo, s.arcTo > s.arcFrom);
+      ctx.stroke();
+    }
+
     if (s.kind === 'rail') {
       const [cx, cy] = this.px(...s.release.center);
       const r = s.release.r * k;
@@ -421,6 +432,27 @@ export class Stage {
       ctx.lineTo(x - L * 0.42, y - 12 - L * 0.22);
       ctx.lineTo(x - L * 0.32, y - 12);
       ctx.fill();
+    } else if (kind === 'heli') {
+      const L = Math.max(44, this.W * 0.07);
+      ctx.beginPath();
+      ctx.ellipse(x + L * 0.05, y - 12, L * 0.24, L * 0.13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - L * 0.15, y - 13);
+      ctx.lineTo(x - L * 0.62, y - 16);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - L * 0.62, y - 22);
+      ctx.lineTo(x - L * 0.62, y - 10);
+      ctx.moveTo(x + L * 0.05, y - 12 - L * 0.13);
+      ctx.lineTo(x + L * 0.05, y - 16 - L * 0.16);
+      ctx.moveTo(x - L * 0.45, y - 16 - L * 0.16);
+      ctx.lineTo(x + L * 0.55, y - 16 - L * 0.16);
+      ctx.moveTo(x - L * 0.18, y - 1);
+      ctx.lineTo(x + L * 0.28, y - 1);
+      ctx.stroke();
     } else {
       const L = Math.max(36, this.W * 0.06);
       ctx.fillRect(x - L * 0.25, y - 16, L * 0.5, 9);

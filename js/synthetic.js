@@ -1,8 +1,8 @@
 // Synthetic learners: simulated people who hold a known theory and draw it imperfectly.
 // Used to test whether the inference engine can recover a theory it was not told.
 
-import { THEORIES, simulate } from '../js/physics.js';
-import { modelPath, resample, sceneScale } from '../js/inference.js';
+import { THEORIES, simulate } from './physics.js';
+import { modelPath, resample, sceneScale } from './inference.js';
 
 export function rng(seed) {
   let s = seed % 2147483647;

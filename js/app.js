@@ -7,9 +7,55 @@ import { scenarioById, byPhase } from './scenarios.js';
 import { infer, modelPath, curveDistance, sceneScale, anchorStroke, matchPercent, CONFIDENT } from './inference.js';
 import { Stage } from './render.js';
 import { coach } from './coach.js';
+import { encodeResult, sanitizeClassCode } from './classdata.js';
+import { renderCard, cardBlob } from './card.js';
+import { escapeRows, escapeSummary, ghostScore, meanMatch } from './scoring.js';
 
 const app = document.getElementById('app');
 const NEWTON = theoryById.newton.laws;
+
+// ---------- class mode and on-device memory (both opt-in) ----------
+// ?class=CODE comes from a teacher's link. It is only a label, carried in result codes so
+// the teacher can tell classes apart; nothing is sent anywhere.
+const params = new URLSearchParams(location.search);
+const CLASS = sanitizeClassCode(params.get('class'));
+const SAVE_KEY = 'ghostline.v1.saved';
+function loadSaved() {
+  try {
+    const r = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return r && r.v === 1 && theoryById[r.before] ? r : null;
+  } catch {
+    return null;
+  }
+}
+function writeSaved(r) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(r));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function forgetSaved() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {
+    /* storage unavailable: nothing was saved */
+  }
+}
+// ?days=N (demo and testing only) pretends N days have passed since the result was saved.
+function daysSince(saved) {
+  if (params.has('days') && Number(params.get('days')) >= 0) return Math.floor(Number(params.get('days')));
+  return Math.max(0, Math.floor((Date.now() - saved.savedAt) / 86400000));
+}
+const laterPhrase = (d) => (d === 0 ? 'Later the same day' : d === 1 ? 'One day later' : `${d} days later`);
+if (CLASS) {
+  const chip = document.getElementById('classchip');
+  if (chip) {
+    chip.textContent = `Class ${CLASS}`;
+    chip.hidden = false;
+  }
+}
 
 const S = freshState();
 function freshState() {
@@ -79,15 +125,26 @@ const legend = (items) =>
 
 // ---------- intro ----------
 function intro() {
+  const saved = loadSaved();
+  const d = saved ? daysSince(saved) : 0;
+  const back = saved
+    ? `<div class="panel welcome">
+        <p class="kicker">Welcome back${saved.classCode ? ` · class ${esc(saved.classCode)}` : ''}</p>
+        <p>${d === 0 ? 'Earlier today' : d === 1 ? 'Yesterday' : `${d} days ago`}, your drawings followed <b>${esc(theoryById[saved.before].name)}</b>${saved.after !== saved.before ? ` and by the end they followed <b>${esc(theoryById[saved.after].name)}</b>` : ''}. Did the change last?</p>
+        <p class="note">${d < 5 ? 'The check means most after about a week, but you can take it now.' : 'Three new situations, same physics, about 2 minutes.'}</p>
+        <div class="row"><button class="btn primary" id="retest">Take the retention check</button><button class="btn link" id="forget">Forget my saved result</button></div>
+      </div>`
+    : '';
   const token = screen(
     'intro',
     `<section class="hero">
       <div class="side">
+        ${back}
         <p class="kicker">Intuitive physics, made visible</p>
         <h1>We’ll predict your mistake before you make it.</h1>
         <p class="lede">Draw how a few objects move. Ghostline works out the theory of motion your intuition actually runs on, seals a prediction of your next drawing, and then helps you rebuild the laws until your world matches the real one.</p>
         <div class="row"><button class="btn primary" id="go">Start drawing</button><a class="btn link" href="#how">How it works</a></div>
-        <p class="note">About 6 minutes · 7 drawings · ages 13+ · no account, nothing stored</p>
+        <p class="note">About 6 minutes · 7 drawings · ages 13+ · no account · nothing saved unless you choose</p>
       </div>
       <div>
         <div class="fig" id="demo"><span class="tag">A puck leaves a curved tube, seen from above</span></div>
@@ -102,6 +159,16 @@ function intro() {
     </section>`,
   );
   $('#go').addEventListener('click', () => predict(0));
+  if (saved) {
+    $('#retest').addEventListener('click', () => {
+      Object.assign(S, freshState());
+      retest(0);
+    });
+    $('#forget').addEventListener('click', () => {
+      forgetSaved();
+      intro();
+    });
+  }
   demoLoop(mountStage($('#demo'), scenarioById.tube, { prePlay: false }), token);
 }
 
@@ -315,13 +382,8 @@ async function revealGhost(st) {
   const s = scenarioById.sling;
   const g = S.ghost;
   const stroke = S.drawings.sling;
-  const scale = sceneScale(s);
   const ghostPath = modelPath(s, theoryById[g.predicted].laws);
-  const ds = THEORIES.map((t) => ({ id: t.id, d: curveDistance(stroke, toXY(modelPath(s, t.laws)), scale) })).sort((a, b) => a.d - b.d);
-  g.d = ds.find((x) => x.id === g.predicted).d;
-  g.match = matchPercent(g.d);
-  g.closest = ds[0].id;
-  g.hit = g.closest === g.predicted || Math.abs(ds[0].d - g.d) < 0.005;
+  Object.assign(g, ghostScore(stroke, g.predicted));
   g.verified = sealOf('sling', g.predicted) === g.seal;
 
   const side = app.querySelector('.side');
@@ -553,27 +615,22 @@ function report() {
   S.post = infer(items);
   const oldId = S.pre.ranked[0].id;
   const oldLaws = theoryById[oldId].laws;
-  const rows = TRANSFER.map((id) => {
-    const s = scenarioById[id];
-    const sc = sceneScale(s);
-    const dGhost = curveDistance(S.drawings[id], toXY(modelPath(s, oldLaws)), sc);
-    const dReal = curveDistance(S.drawings[id], toXY(modelPath(s, NEWTON)), sc);
-    return { id, dGhost, dReal, escaped: dReal + 0.005 < dGhost };
-  });
-  const escaped = rows.filter((r) => r.escaped).length;
+  const rows = escapeRows(TRANSFER, S.drawings, oldId);
+  const E = escapeSummary(rows.map((r) => r.escaped), rows.map((r) => r.informative));
+  const escaped = E.k;
   const wasNewton = oldId === 'newton';
-  const realMatch = Math.round(rows.reduce((a, r) => a + matchPercent(r.dReal), 0) / rows.length);
-  const ghostMatch = Math.round(rows.reduce((a, r) => a + matchPercent(r.dGhost), 0) / rows.length);
+  const realMatch = meanMatch(rows, 'dReal');
+  const ghostMatch = meanMatch(rows, 'dGhost');
   const nBefore = S.pre.posterior.newton;
   const nAfter = S.post.posterior.newton;
   const title = wasNewton
     ? nAfter >= 0.5
       ? 'Your Newtonian intuition held up in new situations.'
       : 'Your intuition started Newtonian, but slipped in new situations.'
-    : escaped === 3
+    : E.all
       ? 'Your old ghost can no longer predict you.'
       : escaped > 0
-        ? `You escaped your old ghost in ${escaped} of 3 new situations.`
+        ? `You escaped your old ghost in ${escaped} of ${E.m} new situations.`
         : 'Your old ghost still predicts you.';
   const sessionData = {
     tool: 'Ghostline',
@@ -587,6 +644,46 @@ function report() {
     transfer: rows.map((r) => ({ scene: r.id, matchReality: matchPercent(r.dReal), matchOldGhost: matchPercent(r.dGhost), escaped: r.escaped })),
     inputMethod: S.method,
   };
+  const afterId = S.post.ranked[0].id;
+  const code = encodeResult({
+    kind: 'session',
+    classCode: CLASS,
+    before: oldId,
+    beforeP: S.pre.posterior,
+    beforeConfident: S.pre.confident,
+    extraProbe: S.usedBackup,
+    ghostHit: S.ghost?.hit ?? null,
+    ghostMatch: S.ghost?.match ?? null,
+    after: afterId,
+    afterP: S.post.posterior,
+    afterConfident: S.post.confident,
+    escaped: rows.map((r) => r.escaped),
+    matchReality: rows.map((r) => matchPercent(r.dReal)),
+    lawChanges: S.lawChanges,
+    explanation: S.coach ? { verdict: S.coach.verdict, concepts: S.coach.concepts, source: S.coach.source } : null,
+    drawn: Object.values(S.method).filter((m) => m === 'drawn').length,
+    total: Object.keys(S.method).length,
+  });
+  const keep = {
+    code,
+    saveRecord: { v: 1, savedAt: Date.now(), before: oldId, after: afterId, newtonBefore: nBefore, newtonAfter: nAfter, escaped, informative: E.m, realMatch, classCode: CLASS },
+    card: {
+      kicker: `Before: ${theoryById[oldId].name} → after: ${theoryById[afterId].name}`,
+      title,
+      figures: wasNewton
+        ? [
+            { n: `${realMatch}%`, label: 'like reality in three new situations' },
+            { n: pct(nAfter), label: 'chance my drawings follow Newton' },
+            { n: `${S.ghost?.match ?? '–'}%`, label: 'ghost match in the ghost round' },
+          ]
+        : [
+            { n: `${S.ghost?.match ?? '–'}%`, label: 'the ghost predicted my drawing' },
+            { n: `${escaped} of ${E.m}`, label: 'new situations where I escaped it' },
+            { n: `${pct(nBefore)} → ${pct(nAfter)}`, label: 'chance my drawings follow Newton' },
+          ],
+      thumbIndex: Math.max(0, rows.findIndex((r) => r.escaped)),
+    },
+  };
 
   screen(
     'report',
@@ -595,7 +692,7 @@ function report() {
         <div class="side">
           <p class="kicker">Your report · before: ${esc(theoryById[oldId].name)} → after: ${esc(theoryById[S.post.ranked[0].id].name)}</p>
           <h1>${esc(title)}</h1>
-          <p class="lede">The ghost kept running your <b>old</b> theory and predicted each new drawing. When your hand stops matching it, your intuition has changed, measured by what you drew rather than what you could recite.</p>
+          <p class="lede">The ghost kept running your <b>old</b> theory and predicted each new drawing. When your hand stops matching it, your intuition has changed, measured by what you drew rather than what you could recite.${!wasNewton && E.m < 3 ? ` In ${3 - E.m} of these situations your old theory and reality draw the same path, so they can’t show a difference (marked “ghost = reality here”).` : ''}</p>
         </div>
         <div class="figures">
           <div class="figure"><div class="n">${S.ghost?.match ?? '–'}%</div><p>Ghost match before the lesson (snapped string)</p></div>
@@ -607,7 +704,7 @@ function report() {
 
       <div class="thumbs">${rows
         .map(
-          (r) => `<div class="thumb"><div class="fig" data-scene="${r.id}"></div><div class="cap"><span>${esc(scenarioById[r.id].title)} · twin of ${esc(scenarioById[scenarioById[r.id].twin].title.toLowerCase())}</span><b class="${r.escaped || wasNewton ? 'ok' : 'no'}">${wasNewton ? `${matchPercent(r.dReal)}% like reality` : r.escaped ? 'ghost escaped' : 'ghost still fits'}</b></div></div>`,
+          (r) => `<div class="thumb"><div class="fig" data-scene="${r.id}"></div><div class="cap"><span>${esc(scenarioById[r.id].title)} · twin of ${esc(scenarioById[scenarioById[r.id].twin].title.toLowerCase())}</span><b class="${wasNewton || r.escaped ? 'ok' : r.informative ? 'no' : ''}">${wasNewton ? `${matchPercent(r.dReal)}% like reality` : !r.informative ? 'ghost = reality here' : r.escaped ? 'ghost escaped' : 'ghost still fits'}</b></div></div>`,
         )
         .join('')}</div>
       ${legend(['pen', 'ghost', 'real'])}
@@ -634,6 +731,8 @@ function report() {
         </div>
       </div>
 
+      ${keepGoingHTML(keep)}
+
       <details><summary>Session data for a teacher or researcher (anonymous, no text)</summary><pre id="json">${esc(JSON.stringify(sessionData, null, 2))}</pre><div class="row"><button class="btn" id="copy">Copy session data</button><span id="copied" class="note" aria-live="polite"></span></div></details>
       <div class="row"><button class="btn primary" id="again">Start again</button></div>
     </section>`,
@@ -656,6 +755,247 @@ function report() {
   $('#again').addEventListener('click', () => {
     Object.assign(S, freshState());
     intro();
+  });
+  wireKeepGoing(keep);
+}
+
+// ---------- 8. retention check (days later, on the same device) ----------
+// Three new situations that share their physics with the probes. The old ghost runs the
+// theory diagnosed at the start of the first session; escaping it again shows the change
+// lasted. One person, three drawings: a signal, not a test score, and the report says so.
+const RETEST = byPhase('retest').map((s) => s.id);
+function retest(i) {
+  const saved = loadSaved();
+  if (!saved) return intro();
+  const d = daysSince(saved);
+  drawingScreen({
+    step: 'retest',
+    scene: RETEST[i],
+    kicker: `Retention check ${i + 1} of 3 · ${d} day${d === 1 ? '' : 's'} later · no feedback until the end`,
+    lockLabel: i < 2 ? 'Lock in · next' : 'Lock in · see what lasted',
+    onLock: () => (i < 2 ? retest(i + 1) : retestReport()),
+  });
+}
+
+function retestReport() {
+  const saved = loadSaved();
+  if (!saved) return intro();
+  const d = daysSince(saved);
+  const now = infer(RETEST.map((id) => ({ scenario: scenarioById[id], stroke: S.drawings[id] })));
+  const oldId = saved.before;
+  const oldLaws = theoryById[oldId].laws;
+  const nowId = now.ranked[0].id;
+  const rows = escapeRows(RETEST, S.drawings, oldId);
+  const E = escapeSummary(rows.map((r) => r.escaped), rows.map((r) => r.informative));
+  const escaped = E.k;
+  const realMatch = meanMatch(rows, 'dReal');
+  const wasNewton = oldId === 'newton';
+  const when = laterPhrase(d);
+  const nNow = now.posterior.newton;
+  const title = wasNewton
+    ? nNow >= 0.5
+      ? `${when}, your intuition is still Newtonian.`
+      : `${when}, your Newtonian intuition slipped.`
+    : E.all
+      ? `${when}, your old ghost still can’t predict you.`
+      : escaped > 0
+        ? `${when}, you escaped your old ghost in ${escaped} of ${E.m} new situations.`
+        : `${when}, your old ghost is back.`;
+  const thenM = saved.informative ?? 3;
+  const held = wasNewton ? nNow >= 0.5 : E.most;
+  const heading = held ? 'The change held' : wasNewton || escaped / Math.max(1, E.m) < saved.escaped / Math.max(1, thenM) ? 'Some of the old theory came back' : 'The old theory is still strong here';
+  const classCode = CLASS || saved.classCode || '';
+  const code = encodeResult({
+    kind: 'retest',
+    classCode,
+    days: d,
+    before: oldId,
+    thenEscaped: saved.escaped,
+    after: nowId,
+    afterP: now.posterior,
+    afterConfident: now.confident,
+    escaped: rows.map((r) => r.escaped),
+    matchReality: rows.map((r) => matchPercent(r.dReal)),
+  });
+  const keep = {
+    code,
+    classCode,
+    saveRecord: null,
+    card: {
+      kicker: `Retention check · ${when.toLowerCase()} · first diagnosis: ${theoryById[oldId].name}`,
+      title,
+      figures: wasNewton
+        ? [
+            { n: `${saved.realMatch}% → ${realMatch}%`, label: 'like reality: then → now' },
+            { n: `${pct(saved.newtonAfter)} → ${pct(nNow)}`, label: 'chance my drawings follow Newton' },
+            { n: `${d}`, label: d === 1 ? 'day later' : 'days later' },
+          ]
+        : [
+            { n: `${saved.escaped}/${thenM} → ${escaped}/${E.m}`, label: 'situations where I escaped the ghost: then → now' },
+            { n: `${pct(saved.newtonBefore)} → ${pct(nNow)}`, label: 'chance my drawings follow Newton: start → now' },
+            { n: `${d}`, label: d === 1 ? 'day later' : 'days later' },
+          ],
+      thumbIndex: Math.max(0, rows.findIndex((r) => r.escaped)),
+    },
+  };
+
+  screen(
+    'retest',
+    `<section class="report">
+      <div class="split">
+        <div class="side">
+          <p class="kicker">Retention check · first diagnosis: ${esc(theoryById[oldId].name)} · today: ${esc(theoryById[nowId].name)}${now.confident ? '' : ' (not confident)'}</p>
+          <h1>${esc(title)}</h1>
+          <p class="lede">${
+            wasNewton
+              ? 'These three situations are new, but the physics is the same as last time. Your drawings were compared with reality.'
+              : `These three situations are new, but the physics is the same as last time. The ghost ran your <b>original</b> theory, ${esc(theoryById[oldId].name)}, and predicted each drawing.`
+          }${!wasNewton && E.m < 3 ? ` In ${3 - E.m} of these situations your old theory and reality draw the same path, so they can’t show a difference (marked “ghost = reality here”).` : ''}</p>
+        </div>
+        <div class="figures">${
+          wasNewton
+            ? `<div class="figure"><div class="n">${saved.realMatch}% → ${realMatch}%</div><p>Your drawings vs reality: end of session → today</p></div>
+               <div class="figure"><div class="n">${pct(saved.newtonAfter)} → ${pct(nNow)}</div><p>Probability your drawings follow Newton: end of session → today</p></div>`
+            : `<div class="figure"><div class="n">${saved.escaped} of ${thenM} → ${escaped} of ${E.m}</div><p>Situations where you escaped the ghost: end of session → today</p></div>
+               <div class="figure"><div class="n">${realMatch}%</div><p>Your drawings vs reality today</p></div>
+               <div class="figure"><div class="n">${pct(saved.newtonBefore)} → ${pct(saved.newtonAfter)} → ${pct(nNow)}</div><p>Probability your drawings follow Newton: start → end → today</p></div>`
+        }
+          <div class="figure"><div class="n">${d}</div><p>${d === 1 ? 'Day' : 'Days'} since your session${params.has('days') ? ' (demo setting)' : ''}</p></div>
+        </div>
+      </div>
+
+      <div class="thumbs">${rows
+        .map(
+          (r) => `<div class="thumb"><div class="fig" data-scene="${r.id}"></div><div class="cap"><span>${esc(scenarioById[r.id].title)} · twin of ${esc(scenarioById[scenarioById[r.id].twin].title.toLowerCase())}</span><b class="${wasNewton || r.escaped ? 'ok' : r.informative ? 'no' : ''}">${wasNewton ? `${matchPercent(r.dReal)}% like reality` : !r.informative ? 'ghost = reality here' : r.escaped ? 'ghost escaped' : 'ghost fits again'}</b></div></div>`,
+        )
+        .join('')}</div>
+      ${legend(wasNewton ? ['pen', 'real'] : ['pen', 'ghost', 'real'])}
+
+      <div class="split">
+        <div class="side">
+          <h3>${heading}</h3>
+          <p>${
+            held
+              ? wasNewton
+                ? 'Your drawings in new situations still follow Newton’s laws.'
+                : 'Your drawings in new situations still follow the laws you rebuilt. That is the kind of change a quiz score alone cannot show.'
+              : 'That is common: an intuition that has run for years does not disappear after one session. Running the full session again, or explaining the idea to someone else, gives it another push.'
+          }</p>
+        </div>
+        <div class="side">
+          <h3>What this does and does not show</h3>
+          <p class="note">One person, three drawings, ${d} day${d === 1 ? '' : 's'} later. It is a useful signal, not a test score. The situations were different from last time, so remembering a shape would not help.</p>
+        </div>
+      </div>
+
+      ${keepGoingHTML(keep)}
+
+      <div class="row"><button class="btn primary" id="again">Run the full session again</button><button class="btn link" id="forget">Forget my saved result</button></div>
+    </section>`,
+  );
+  app.querySelectorAll('[data-scene]').forEach((fig) => {
+    const s = scenarioById[fig.dataset.scene];
+    const st = mountStage(fig, s, { prePlay: false });
+    st.stroke = S.drawings[s.id];
+    if (!wasNewton) st.addPath(modelPath(s, oldLaws), 'ghost');
+    st.addPath(modelPath(s, NEWTON), 'real');
+  });
+  $('#again').addEventListener('click', () => {
+    Object.assign(S, freshState());
+    predict(0);
+  });
+  $('#forget').addEventListener('click', (e) => {
+    forgetSaved();
+    e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { className: 'note', textContent: 'Your saved result was removed from this browser.' }));
+  });
+  wireKeepGoing(keep);
+}
+
+// ---------- after a report: save for the retention check, result card, teacher code ----------
+function keepGoingHTML({ code, saveRecord, classCode = CLASS }) {
+  return `<div class="keep">
+      ${
+        saveRecord
+          ? `<div class="panel side">
+        <h3>Check that it lasts</h3>
+        <p class="note">Intuitions can drift back. Save this result in this browser, then come back in about a week for a 2-minute check with three new situations.</p>
+        <div class="row"><button class="btn primary" id="save">Save on this device</button></div>
+        <p class="note" id="savedmsg" aria-live="polite"></p>
+      </div>`
+          : ''
+      }
+      <div class="panel side">
+        <h3>Result card</h3>
+        <p class="note">An image of this report to keep or share. It shows only what is on this page: no name.</p>
+        <div class="row"><button class="btn" id="card">Download image</button><button class="btn" id="share" hidden>Share</button></div>
+        <p class="note" id="cardmsg" aria-live="polite"></p>
+      </div>
+      <div class="panel side">
+        <h3>${classCode ? `For your teacher · class ${esc(classCode)}` : 'For a teacher'}</h3>
+        <p class="note">${classCode ? 'Copy this code and paste it where your teacher asked.' : 'If a teacher asks for your result, send them this code.'} It holds your diagnosis and scores: no name, and none of the text you typed.</p>
+        <input class="code" id="code" readonly value="${esc(code)}" aria-label="Your result code">
+        <div class="row"><button class="btn" id="copycode">Copy code</button><span class="note" id="copiedcode" aria-live="polite"></span></div>
+      </div>
+    </div>`;
+}
+
+function wireKeepGoing({ code, saveRecord, card }) {
+  if (saveRecord) {
+    $('#save').addEventListener('click', (e) => {
+      const replacing = !!loadSaved();
+      if (writeSaved(saveRecord)) {
+        e.currentTarget.disabled = true;
+        $('#savedmsg').innerHTML = `Saved in this browser only${replacing ? ' (it replaces your earlier saved result)' : ''}. Open Ghostline here again in about a week. <button class="btn link" id="unsave">Undo</button>`;
+        $('#unsave').addEventListener('click', () => {
+          forgetSaved();
+          $('#save').disabled = false;
+          $('#savedmsg').textContent = 'Removed. Nothing is saved.';
+        });
+      } else {
+        $('#savedmsg').textContent = 'This browser does not allow saving (private browsing?). Download the result card instead.';
+      }
+    });
+  }
+
+  let file = null;
+  const build = async () => {
+    if (file) return file;
+    const canvases = [...app.querySelectorAll('[data-scene] canvas')];
+    const thumb = canvases[card.thumbIndex] || canvases[0] || null;
+    const url = `${location.host}${location.pathname.replace(/index\.html$/, '')}`;
+    const blob = await cardBlob(renderCard({ ...card, thumb, url }));
+    file = new File([blob], 'ghostline-result.png', { type: 'image/png' });
+    return file;
+  };
+  $('#card').addEventListener('click', async () => {
+    const f = await build();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f);
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    $('#cardmsg').textContent = 'Saved as ghostline-result.png.';
+  });
+  build().then((f) => {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      const share = $('#share');
+      if (!share) return;
+      share.hidden = false;
+      share.addEventListener('click', () => navigator.share({ files: [f], title: 'Ghostline', text: card.title }).catch(() => {}));
+    }
+  });
+
+  $('#copycode').addEventListener('click', async () => {
+    const input = $('#code');
+    try {
+      await navigator.clipboard.writeText(code);
+      $('#copiedcode').textContent = 'Copied.';
+    } catch {
+      input.select();
+      $('#copiedcode').textContent = 'Selected: press Ctrl+C (or ⌘C) to copy.';
+    }
   });
 }
 
