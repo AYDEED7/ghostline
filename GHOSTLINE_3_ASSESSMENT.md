@@ -1,6 +1,6 @@
 # Ghostline 3.0 assessment
 
-Written after the 3.0 work on branch `ghostline-3`. It follows [GHOSTLINE_3_AUDIT.md](GHOSTLINE_3_AUDIT.md) and says what changed, what was actually tested, and what is still weak. **None of this is deployed.** The live site (https://aydeed7.github.io/ghostline/) still runs Ghostline 2 from `main`.
+Written after the 3.0 work on branch `ghostline-3`. It follows [GHOSTLINE_3_AUDIT.md](GHOSTLINE_3_AUDIT.md) and says what changed, what was actually tested, and what is still weak. Merged into `main` and deployed to https://aydeed7.github.io/ghostline/ on 9 December 2026. On the live site, one demo journey was checked through to the report and a duel round, with no console errors.
 
 ## The short version
 
