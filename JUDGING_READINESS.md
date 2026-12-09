@@ -8,7 +8,7 @@ This is a self-assessment against the official criteria, written to be useful ra
 |---|---:|---:|---:|---|
 | Educational problem | 30% | 8.0 | 2.40 | A well-documented, persistent problem (intuitive physics: McCloskey et al. 1980; FCI, Hestenes et al. 1992; Hake 1998) that standard teaching and most tutors miss: they check the stated answer, not the theory underneath. It is narrow (one topic in mechanics), but it is the gateway topic. |
 | Creativity and originality | 25% | 8.5 | 2.13 | Executable misconceptions, a sealed falsifiable prediction of the learner, and learning measured as "the ghost stops predicting you". These are unusual among the projects we researched. Related "wrong-physics world" projects exist; we show the difference (behaviour-inferred, predictive, measured) instead of ignoring them. |
-| Solution quality | 25% | 7.5 | 1.88 | A complete 7-step journey that works end to end. It is deterministic and explainable, has 11 passing tests, keeps the AI narrow with a rubric fallback, works offline, offers an accessible alternative to drawing, and supports light/dark themes and phone width with no console errors. It loses points for having no verified public deployment yet, no screen-reader or real-touch testing, and one domain. |
+| Solution quality | 25% | 7.5 | 1.88 | A complete 7-step journey that works end to end. It is deterministic and explainable, has 11 passing tests, keeps the AI narrow with a rubric fallback, works offline, offers an accessible alternative to drawing, and supports light/dark themes and phone width with no console errors. It is live on GitHub Pages. It loses points because the public version runs the offline rubric rather than Claude, and for no screen-reader or real-touch testing, and one domain. |
 | Evaluation and planning | 20% | 6.5 | 1.30 | A strong instrument-validation story (seeded synthetic learners, a confusion matrix, an abstention test that caught and fixed a real flaw), a built-in pre/post module and a concrete randomised pilot with a delayed retest and a consent plan. But **zero real-student data**, and judges weight evidence of learning. |
 | **Total** | | | **7.7 / 10 (about 77/100)** | A realistic range is 70–84 depending on how much the judges value the mechanism vs. real-world evidence. |
 
@@ -35,11 +35,11 @@ This is the weakest criterion and the easiest place for a judge to discount the 
 
 *Still worth doing before submitting:* run 5–10 short **informal** sessions with classmates or friends **aged 16 or older, or with a parent or guardian's consent**. No personal data is needed: just copy each session record from the report. Report exactly what happened (for example, "the ghost matched 6 of 9 people within X%; 4 of 6 non-Newtonian drawers escaped in ≥ 2 of 3 scenes"), including failures, and label it as a pilot with no control group. Even a small, honest sample changes this criterion more than any feature would.
 
-### 2. No verified public link
+### 2. The live version doesn't show the AI coach
 
-*Already addressed:* the app is static apart from one optional endpoint, so it can be hosted almost anywhere. The coach falls back to the offline rubric automatically when there is no server.
+*Done:* the code is public at https://github.com/AYDEED7/ghostline and the app is live at https://aydeed7.github.io/ghostline/. A full journey was completed on the live site.
 
-*Still to do:* push the code to a public repository and deploy it (a static host, or Vercel with `ANTHROPIC_API_KEY` as a server-side environment variable). Then complete one full journey on the live URL, on a phone as well as a laptop, before putting either link in the submission. Without a link, the "Try it out" section is empty.
+*Still to do:* GitHub Pages is static, so judges see the offline rubric, not Claude, when they explain their reasoning. To show the AI coach live, deploy the same repository to a host that runs `api/coach.js` (for example Vercel, importing the GitHub repo) and set `ANTHROPIC_API_KEY` as a server-side environment variable. Then check that `/api/coach` returns `"ai": true` and that the feedback says it came from Claude. Also try one journey on a real phone.
 
 ### 3. One domain, and a small AI role
 

@@ -3,7 +3,11 @@
 // hosting, offline, or an artifact preview). The learner's text is never stored.
 import { analyzeExplanationLocally } from './coach-rubric.js';
 
+// Static hosts with no server functions: don't send a request that can only fail.
+const STATIC_HOST = /\.github\.io$/.test(location.hostname);
+
 export async function coach(explanation, theoryId) {
+  if (STATIC_HOST) return analyzeExplanationLocally(explanation);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {

@@ -51,7 +51,9 @@ $env:ANTHROPIC_API_KEY = "<your key>"; npm start
 
 **Demo shortcut.** `http://localhost:5173/?demo=impetus` (or `newton`, `aristotle`, `curve`, `centrifugal`) pre-fills the three probe drawings with that theory, useful for presentations.
 
-**Deploying.** `api/coach.js` is a Vercel-style serverless function with the same contract as the local server, and the rest is static files. This deployment path has **not been verified** yet. The static pages also work on any static host, in which case the coach falls back to the offline rubric automatically.
+**Live version.** https://aydeed7.github.io/ghostline/ is served by GitHub Pages straight from `main`. Because Pages is static, the explanation coach there uses the offline rubric.
+
+**Deploying with the Claude coach.** `api/coach.js` is a Vercel-style serverless function with the same contract as the local server, and the rest is static files. Set `ANTHROPIC_API_KEY` as a server-side environment variable on the host. This path has **not been verified** yet.
 
 ## How it works
 

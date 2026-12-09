@@ -96,10 +96,10 @@ Diagnosing a misconception and *proving* you diagnosed it are different things. 
 
 ## Try it out
 
-- **Live prototype:** *not yet deployed.* To add: deploy the folder to a static host (the coach falls back to the offline rubric) or to Vercel with `ANTHROPIC_API_KEY` set as a server-side environment variable, open the URL, and complete one journey before linking it here.
-- **Source code:** *add the public repository URL once it is created.*
+- **Live prototype:** https://aydeed7.github.io/ghostline/ (no login. It runs on GitHub Pages, a static host, so explanation feedback comes from the built-in offline rubric. The Claude coach needs the Node server or a serverless host with an API key. See the README.)
+- **Source code:** https://github.com/AYDEED7/ghostline
 
-Neither link is included yet because neither has been created and verified.
+Both links were checked by completing a full journey on the live site.
 
 ## Demonstration video script (about 2:40)
 
