@@ -1,0 +1,25 @@
+// Client side of the explanation coach. Tries the server (/api/coach), which may use
+// Claude; falls back to the in-browser rubric when no server is present (static
+// hosting, offline, or an artifact preview). The learner's text is never stored.
+import { analyzeExplanationLocally } from './coach-rubric.js';
+
+export async function coach(explanation, theoryId) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch('api/coach', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ explanation, theoryId }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json();
+    if (!data || !data.concepts) throw new Error('bad shape');
+    return data;
+  } catch {
+    return analyzeExplanationLocally(explanation);
+  } finally {
+    clearTimeout(timer);
+  }
+}

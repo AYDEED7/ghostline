@@ -1,0 +1,132 @@
+# Ghostline
+
+**We'll predict your mistake before you make it.**
+
+Ghostline is a 6-minute web experience for learners aged 13 and up. They draw how a few objects move: a puck leaving a curved tube, a ball rolling off a table, a crate dropped from a plane. Ghostline works out which *intuitive theory of motion* their hand is running. It then **seals a prediction of their next drawing** before they make it and reveals that it was right. Next the learner rebuilds the laws of motion in an "engine room" until their world matches reality. Finally, three new situations test whether the old theory, the "ghost", can still predict them.
+
+The question is not whether the learner can recite Newton's first law. It is **whether their hand still draws like Aristotle.**
+
+- [What it does](#the-journey)
+- [Run it](#run-it)
+- [How it works](#how-it-works)
+- [Where AI is (and is not) used](#where-ai-is-and-is-not-used)
+- [Testing and validation](#testing-and-validation)
+- [Privacy](#privacy)
+- [Limitations](#limitations)
+- Docs: [research](docs/HACKATHON_WINNER_RESEARCH.md) · [ideation](docs/IDEATION.md) · [evaluation](docs/EVALUATION.md) · [validation results](docs/VALIDATION_RESULTS.md) · [submission](SUBMISSION.md) · [judging readiness](JUDGING_READINESS.md)
+
+## The journey
+
+| Step | What the learner does | What Ghostline does |
+|---|---|---|
+| **Predict** | Draws 3 paths with mouse, finger or stylus (or picks one of 5 paths A–E, for accessibility) | Records each stroke in world coordinates |
+| **Diagnose** | Sees their drawings next to the best-fitting theory, simulated | Bayesian inference over 5 executable theories. If the drawings disagree, it **abstains** and asks one extra probe |
+| **Ghost** | Draws a 4th situation | A prediction of that drawing was computed and **sealed** (hash shown) before the screen appeared. It is revealed with a match score and the seal is verified |
+| **Reality** | Watches all drawings replayed against strobe-photo reality | Shows a consequence: *if your theory ran the universe, the Moon would hit Earth in about N days* (or a hammer-thrower's hammer lands in the crowd) |
+| **Rebuild** | Flips 3 law switches (inertia, curve memory, outward fling) | Re-simulates 4 scenes live until all match reality, then asks for a 1–2 sentence explanation and gives feedback |
+| **Transfer** | Draws 3 new "twin" situations | Checks each drawing: is it closer to reality or to the old ghost? |
+| **Report** | Sees "You escaped your old ghost in k of 3 situations" | Before/after posteriors, transfer figures, explanation summary, honest limits, anonymous session record |
+
+## Run it
+
+Requires Node.js 18 or newer. There is no build step and no runtime dependencies.
+
+```powershell
+npm start
+```
+
+Then open http://localhost:5173. Without an API key, explanation feedback comes from an offline rubric, and everything else works the same.
+
+**Optional: turn on the Claude explanation coach.** Install the SDK (an optional dependency) and give the server a key. The key is read only by the server and never sent to the browser.
+
+```powershell
+npm install
+```
+
+```powershell
+$env:ANTHROPIC_API_KEY = "<your key>"; npm start
+```
+
+`GET /api/coach` reports whether the AI coach is active. The model defaults to `claude-opus-5-5`; override it with `GHOSTLINE_MODEL`.
+
+**Demo shortcut.** `http://localhost:5173/?demo=impetus` (or `newton`, `aristotle`, `curve`, `centrifugal`) pre-fills the three probe drawings with that theory, useful for presentations.
+
+**Deploying.** `api/coach.js` is a Vercel-style serverless function with the same contract as the local server, and the rest is static files. This deployment path has **not been verified** yet. The static pages also work on any static host, in which case the coach falls back to the offline rubric automatically.
+
+## How it works
+
+```
+index.html, css/app.css
+js/
+  physics.js     5 theories = combinations of 3 laws; one simulator runs them all
+  scenarios.js   10 scenes (3 probes, 1 backup, 1 ghost round, 3 transfer twins, 2 consequences)
+  inference.js   stroke resampling, chamfer distance, Bayesian posterior, abstention rules
+  render.js      canvas stage: graph paper, drawing, ghost/reality/strobe layers, animation
+  app.js         the journey (screens, state, report, session record)
+  coach.js       client: POST /api/coach with timeout, falls back to coach-rubric.js
+  coach-rubric.js offline rubric + output validator (shared by client and server)
+lib/coach.js     server-side Claude call (structured JSON output, fallbacks)
+server.js        zero-dependency Node server: static whitelist + /api/coach, rate limit, body cap
+api/coach.js     the same endpoint as a serverless function
+scripts/         synthetic learners + validation report generator
+tests/           node --test suite
+```
+
+**Executable intuitive theories.** Each theory is a real simulation, not a label. Velocity is split into the motion the object was given (which a theory may fade, stop, bend or fling) and the velocity gravity adds (the same in every theory).
+
+| Theory | Inertia | Curve memory | Outward fling | Roots |
+|---|---|---|---|---|
+| Newton's inertia | keeps | no | no | Newton (1687) |
+| Fading impetus | fades | yes | no | Medieval impetus theory; McCloskey (1983) |
+| Motion needs a mover | stops | no | no | Aristotle |
+| Curve memory | keeps | yes | no | McCloskey, Caramazza & Green (1980) |
+| The outward fling | keeps | no | yes | Everyday "centrifugal force" talk |
+
+**Inference.** Strokes are resampled to 64 points by arc length. A symmetric chamfer distance to each theory's path, normalised by scene size, gives a Gaussian likelihood. These are combined with a uniform prior. A diagnosis is *confident* only when the top posterior is ≥ 0.7, that theory is the best or near-best fit on ≥ 75% of drawings, and the mean fit is good. Otherwise Ghostline asks one extra probe instead of guessing.
+
+**The seal.** The ghost's predicted path is hashed (FNV-1a) and the hash is shown before the learner draws. After the reveal, the hash is recomputed from the displayed path and shown as verified. It is a demonstration of honesty, not cryptographic security.
+
+## Where AI is (and is not) used
+
+The diagnosis, ghost prediction, rebuild and transfer scoring are **deterministic code**. The same drawings always give the same result, and every number can be traced to a simulation.
+
+Claude is used in one place: reading the learner's written explanation. `lib/coach.js` sends only that text (capped at 600 characters) and the diagnosed theory's name. It asks for structured JSON: which of 4 key concepts are present, which misconceptions appear (each with a quote that must occur **verbatim** in the learner's text, or it is dropped), a verdict, one sentence of feedback and one Socratic question. The system prompt tells the model to treat the learner's text as data, not instructions. If the key is missing, the request fails, times out (25 s), is refused or returns invalid output, the offline rubric answers instead. The UI always says which one answered.
+
+This project was built with the help of Claude Code (an AI coding assistant).
+
+## Testing and validation
+
+```powershell
+npm test
+```
+
+There are 11 unit tests: theory behaviour, inference on perfect, contradictory and scribbled drawings, stroke anchoring, the orbit consequence and the rubric. All pass.
+
+```powershell
+npm run validate
+```
+
+This regenerates [docs/VALIDATION_RESULTS.md](docs/VALIDATION_RESULTS.md): seeded simulated learners at three noise levels, learners whose parameters differ from the engine's, and inconsistent learners. Headline results (**simulated, not students**): 100% top-1 accuracy at typical noise, 99.5% when sloppy, 100% accuracy whenever the engine says it is confident, and 42% confident on random-theory learners (it mostly abstains).
+
+The full journey was checked by hand in a desktop browser (dark and light themes) and at a 375 px phone width, with no console errors. Screen-reader and real touch-device testing have not been done yet.
+
+## Privacy
+
+Users may be minors, so Ghostline collects as little as possible:
+
+- No accounts, names, cookies, analytics or tracking. Diagnosis runs entirely in the browser.
+- Drawings never leave the device.
+- The optional explanation is the only thing sent to the server, and only when the learner asks for feedback. It is not stored or logged, and the UI asks for no personal details.
+- The API key stays on the server. The server serves only a whitelist of static files, caps request bodies at 4 KB and rate-limits the coach endpoint to 20 requests per minute per IP.
+- The report's session record has no free text and no identifiers. Sharing it is a manual copy action.
+
+## Limitations
+
+- **One domain.** Only motion after release (inertia, projectile, curvilinear) for now. The method (executable misconceptions, sealed prediction, escape test) is general, but the other domains are not built.
+- **No real-student data yet.** Validation uses simulated learners. Whether learning happens, and whether it lasts, is untested. See [docs/EVALUATION.md](docs/EVALUATION.md) for the planned pilot.
+- **Five theories are not every theory.** Learners with mixed or other ideas get an abstention, not a diagnosis.
+- **Drawing noise model** is our assumption, not measured from human hands.
+
+## License
+
+MIT

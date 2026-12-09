@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghostline</title>
+<meta name="claude:search" content="Ghostline is an interactive physics learning tool. You draw how objects move after release (off a table, out of a curved tube, from a plane), and it infers the intuitive theory of motion behind your drawings, predicts your next drawing before you make it, then lets you rebuild the laws until the simulation matches reality. It looks like stroboscopic motion photographs on engineering graph paper.">
+<meta name="description" content="Draw how things move. Ghostline infers the theory of motion your intuition runs on, predicts your next answer before you give it, and helps you outgrow it.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="Ghostline home">
+    <svg viewBox="0 0 40 24" width="40" height="24" aria-hidden="true"><path d="M3 20 C 12 20, 18 4, 37 4" fill="none" stroke="var(--pen)" stroke-width="3" stroke-linecap="round"/><path d="M3 20 C 14 19, 22 9, 37 9" fill="none" stroke="var(--ghost)" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round"/></svg>
+    <span>Ghostline</span>
+  </a>
+  <ol class="steps" id="steps" aria-label="Progress">
+    <li data-step="predict">Predict</li>
+    <li data-step="diagnose">Diagnose</li>
+    <li data-step="ghost">Ghost</li>
+    <li data-step="rebuild">Rebuild</li>
+    <li data-step="transfer">Transfer</li>
+    <li data-step="report">Report</li>
+  </ol>
+</header>
+
+<main id="app" tabindex="-1">
+  <noscript><p class="band">Ghostline needs JavaScript to run its physics simulations.</p></noscript>
+</main>
+
+<footer class="foot">
+  <p>Ghostline runs its diagnosis entirely in your browser. No account, no tracking. An optional one-sentence explanation is sent for feedback only if a server is configured. Diagnosis is a model of your drawings, not a grade.</p>
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

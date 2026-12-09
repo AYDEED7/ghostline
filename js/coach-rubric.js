@@ -1,0 +1,156 @@
+// Offline explanation analysis. Used when no AI service is configured or reachable,
+// and as the shape every AI response must be validated into.
+//
+// The rubric looks for the ideas that matter in the learner's own words. It is
+// deliberately conservative: it would rather say "I can't tell" than over-credit.
+
+export const MISCONCEPTION_IDS = ['impetus', 'aristotle', 'curve', 'centrifugal', 'other'];
+
+const NEG = /\b(not|n't|never|no longer|doesn't|does not|isn't|won't|without)\b[^.!?]{0,25}$/i;
+
+const CONCEPT_PATTERNS = {
+  inertia: [
+    /\binertia\b/i,
+    /\bkeeps? (on )?(moving|going|travell?ing)\b/i,
+    /\bcontinues? (to move|moving|going|in a straight line|straight)\b/i,
+    /\bstays? (in motion|moving)\b/i,
+    /\b(same|constant) (speed|velocity)\b/i,
+    /\bkeeps? (its|the same) (speed|velocity|momentum)\b/i,
+    /\bfirst law\b/i,
+  ],
+  noForceNeeded: [
+    /\bno (force|push|pull)\b/i,
+    /\bnothing (is )?(pushing|pulling|pushes|pulls|acting)\b/i,
+    /\b(doesn't|does not|don't|do not) need (a |any )?(force|push)\b/i,
+    /\bno (net |sideways |horizontal )?force\b/i,
+    /\bforces? (are )?balanced\b/i,
+  ],
+  straightLine: [/\bstraight (line|path|ahead|on)?\b/i, /\btangent\b/i, /\bdirection it was (moving|going|travell?ing)\b/i],
+  gravityOnly: [
+    /\bgravity (only )?(pulls|acts|works) (it )?(down|downward|vertically)\b/i,
+    /\bonly (force|thing).{0,20}gravity\b/i,
+    /\bhorizontal (speed|velocity|motion).{0,30}(stays|same|constant|doesn't change|unchanged)\b/i,
+    /\bforward (speed|motion).{0,30}(stays|same|constant|keeps)\b/i,
+    /\bsame (horizontal|forward) speed as the (plane|drone)\b/i,
+  ],
+};
+
+const MISCONCEPTION_PATTERNS = {
+  impetus: [
+    /\b(force|push|energy|momentum|power|impetus|speed)\b[^.!?]{0,30}\b(runs? out|wears? off|used up|dies? (out|down)|fades?|is lost|gets lost)\b/i,
+    /\b(loses|lost|losing) (its |the )?(force|push|energy|momentum|power|impetus)\b/i,
+    /\bforce (of|from) the (throw|push|tube|plane|kick|string|spin)\b/i,
+    /\bcarr(y|ies|ied) (the |a )?(force|push)\b/i,
+    /\b(slows|slow) down (and|then) (stops|falls|drops)\b/i,
+  ],
+  aristotle: [
+    /\bnothing (is )?(pushing|moving) it (forward|anymore)\b[^.!?]{0,30}\b(so|then) it (stops|falls straight|drops straight)\b/i,
+    /\b(falls|drops) straight down\b/i,
+    /\bneeds? (a |constant )?(force|push) to keep (moving|going)\b/i,
+    /\bstops (moving )?(when|once|because) (the )?(push|force)\b/i,
+  ],
+  curve: [
+    /\bkeeps? (on )?curving\b/i,
+    /\bremembers? (the )?(curve|spin|circle|path)\b/i,
+    /\bcontinues? (to curve|curving|in a curve|the curve|spinning)\b/i,
+    /\b(spin|curve) (stays|carries on|continues)\b/i,
+  ],
+  centrifugal: [
+    /\bcentrifugal\b/i,
+    /\b(flung|flies|thrown|pushed|pulled) (straight )?out(ward|wards)?\b/i,
+    /\baway from the (centre|center|middle)\b/i,
+    /\boutward (force|pull|push)\b/i,
+  ],
+};
+
+function firstMatch(text, patterns, { negatable }) {
+  for (const re of patterns) {
+    const m = re.exec(text);
+    if (!m) continue;
+    if (negatable && NEG.test(text.slice(0, m.index))) continue;
+    return m[0];
+  }
+  return null;
+}
+
+export function analyzeExplanationLocally(raw) {
+  const text = String(raw || '').slice(0, 800);
+  const concepts = {};
+  for (const [k, pats] of Object.entries(CONCEPT_PATTERNS)) concepts[k] = Boolean(firstMatch(text, pats, { negatable: false }));
+  const misconceptions = [];
+  for (const [id, pats] of Object.entries(MISCONCEPTION_PATTERNS)) {
+    const q = firstMatch(text, pats, { negatable: true });
+    if (q) misconceptions.push({ id, evidence: q });
+  }
+  const core = concepts.inertia || concepts.noForceNeeded;
+  let verdict = 'not-yet';
+  if (core && misconceptions.length === 0) verdict = concepts.straightLine || concepts.gravityOnly ? 'solid' : 'partial';
+  else if (core) verdict = 'partial';
+
+  return finalize({ concepts, misconceptions, verdict, ...feedbackFor(verdict, concepts, misconceptions) }, 'rubric', text);
+}
+
+function feedbackFor(verdict, concepts, misconceptions) {
+  if (text0(misconceptions)) {
+    const m = misconceptions[0].id;
+    const byId = {
+      impetus: ['You describe the motion as something that gets used up.', 'If motion runs out on its own, why does a puck on ice glide much farther than one on carpet?'],
+      aristotle: ['You describe motion as needing a constant push.', 'After the crate leaves the plane, what could be pushing it backwards to cancel the forward speed it already has?'],
+      curve: ['You describe the curve as something the object keeps after it is released.', 'Once the tube or string is gone, what is still pushing the object sideways to bend its path?'],
+      centrifugal: ['You describe an outward force throwing the object away from the centre.', 'While it was spinning, which way was the ball actually moving at the instant the string broke?'],
+      other: ['Part of your explanation does not match what the simulation showed.', 'What is pushing or pulling the object after it is released?'],
+    }[m];
+    return { feedback: byId[0], question: byId[1] };
+  }
+  if (verdict === 'solid') {
+    return {
+      feedback: 'That is the key idea: with nothing pushing it sideways, the object keeps the motion it already has, and only gravity changes it.',
+      question: 'If you drop your keys while walking at a steady pace, where do they land relative to your feet?',
+    };
+  }
+  if (verdict === 'partial') {
+    return {
+      feedback: 'You have the core idea that motion continues without a push.',
+      question: concepts.gravityOnly
+        ? 'Can you say which direction the object moves at the moment it is released, and why that direction?'
+        : 'For the crate: gravity pulls down, but what happens to its forward speed while it falls?',
+    };
+  }
+  return {
+    feedback: 'I could not find the key idea yet. Look at the replay: what is the object doing just after it is released?',
+    question: 'After release, is anything still pushing the object forward or sideways? If not, what does that mean for its speed and direction?',
+  };
+}
+
+function text0(m) {
+  return m && m.length > 0;
+}
+
+/**
+ * Normalise any analysis (from the rubric or an AI model) into the app's contract.
+ * Evidence quotes that do not literally appear in the learner's text are dropped,
+ * so a model cannot put words in a student's mouth.
+ */
+export function finalize(a, source, learnerText) {
+  const text = String(learnerText || '').toLowerCase();
+  const concepts = {
+    inertia: Boolean(a?.concepts?.inertia),
+    noForceNeeded: Boolean(a?.concepts?.noForceNeeded),
+    straightLine: Boolean(a?.concepts?.straightLine),
+    gravityOnly: Boolean(a?.concepts?.gravityOnly),
+  };
+  const misconceptions = (Array.isArray(a?.misconceptions) ? a.misconceptions : [])
+    .filter((m) => m && MISCONCEPTION_IDS.includes(m.id))
+    .map((m) => ({ id: m.id, evidence: String(m.evidence || '').slice(0, 160) }))
+    .filter((m) => !m.evidence || text.includes(m.evidence.toLowerCase()))
+    .slice(0, 3);
+  const verdict = ['solid', 'partial', 'not-yet'].includes(a?.verdict) ? a.verdict : 'not-yet';
+  return {
+    concepts,
+    misconceptions,
+    verdict,
+    feedback: String(a?.feedback || '').slice(0, 400),
+    question: String(a?.question || '').slice(0, 300),
+    source,
+  };
+}
